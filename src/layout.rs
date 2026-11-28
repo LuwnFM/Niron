@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::diagnostic::Diagnostic;
+use crate::diagnostic::{Diagnostic, Span};
+use crate::source::Imports;
 use crate::syntax::{Record, Type, TypeRef};
 
 pub enum Storage {
@@ -35,6 +36,8 @@ impl Storage {
 
 #[derive(Serialize)]
 pub struct RecordLayout {
+    id: usize,
+    module: usize,
     pub name: String,
     pub size: u64,
     pub alignment: u64,
@@ -49,6 +52,8 @@ pub struct FieldLayout {
     ty: String,
     #[serde(skip)]
     pub kind: Type,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    record_id: Option<usize>,
     pub offset: u64,
     size: u64,
     alignment: u64,
@@ -65,6 +70,8 @@ const MAX_RECORD_SIZE: u64 = 65_536;
 const MAX_RECORD_LEAVES: usize = 8_192;
 
 fn record_layout(
+    id: usize,
+    module: usize,
     record: &Record,
     kinds: &[Type],
     layouts: &[Option<RecordLayout>],
@@ -119,6 +126,10 @@ fn record_layout(
             name: field.name.clone(),
             ty,
             kind,
+            record_id: match kind {
+                Type::Record(id) => Some(id),
+                _ => None,
+            },
             offset,
             size,
             alignment: field_alignment,
@@ -131,6 +142,8 @@ fn record_layout(
         return Err(overflow());
     }
     Ok(RecordLayout {
+        id,
+        module,
         name: record.name.clone(),
         size,
         alignment,
@@ -139,28 +152,120 @@ fn record_layout(
     })
 }
 
-pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
-    let mut ordered = records.to_vec();
-    ordered.sort_by(|left, right| left.name.cmp(&right.name));
-    let mut names = BTreeMap::new();
-    for (id, record) in ordered.iter().enumerate() {
-        if Type::from_name(&record.name).is_some() {
-            return Err(Diagnostic::new(
-                "E100",
-                record.span,
-                "record name conflicts with a built-in type",
-            ));
+pub struct RecordNames<'a> {
+    pub ordered: Vec<&'a Record>,
+    names: Vec<BTreeMap<&'a str, usize>>,
+    imports: &'a [Imports],
+    explicit_count: usize,
+}
+
+impl<'a> RecordNames<'a> {
+    pub fn new(
+        records: &[&'a Record],
+        imports: &'a [Imports],
+        explicit_count: usize,
+    ) -> Result<Self, Diagnostic> {
+        let mut ordered = records.to_vec();
+        ordered.sort_by(|left, right| {
+            left.name
+                .cmp(&right.name)
+                .then(left.span.file.cmp(&right.span.file))
+        });
+        let mut catalog = Self {
+            ordered,
+            names: vec![BTreeMap::new(); imports.len()],
+            imports,
+            explicit_count,
+        };
+        for (id, record) in catalog.ordered.iter().enumerate() {
+            if Type::from_name(&record.name).is_some() {
+                return Err(Diagnostic::new(
+                    "E100",
+                    record.span,
+                    "record name conflicts with a built-in type",
+                ));
+            }
+            let scope = catalog.scope(record.span.file);
+            if let Some(previous) = catalog.names[scope].insert(record.name.as_str(), id) {
+                return Err(Diagnostic::new(
+                    "E100",
+                    record.span,
+                    format!("record '{}' is already declared", record.name),
+                )
+                .related(catalog.ordered[previous].span));
+            }
         }
-        if let Some(previous) = names.insert(record.name.as_str(), id) {
+        Ok(catalog)
+    }
+
+    pub fn scope(&self, file: usize) -> usize {
+        if file < self.explicit_count { 0 } else { file }
+    }
+
+    pub fn local(&self, file: usize, name: &str) -> Option<usize> {
+        self.names[self.scope(file)].get(name).copied()
+    }
+
+    pub fn member(
+        &self,
+        file: usize,
+        alias: &str,
+        name: &str,
+        span: Span,
+    ) -> Result<Option<usize>, Diagnostic> {
+        let Some(&(target, _)) = self.imports[file].get(alias) else {
+            return Ok(None);
+        };
+        let Some(id) = self
+            .local(target, name)
+            .filter(|&id| self.ordered[id].span.file == target)
+        else {
+            return Ok(None);
+        };
+        if !self.ordered[id].public {
             return Err(Diagnostic::new(
-                "E100",
-                record.span,
-                format!("record '{}' is already declared", record.name),
+                "E115",
+                span,
+                format!("record '{alias}.{name}' is private"),
             )
-            .related(ordered[previous].span));
+            .related(self.ordered[id].span));
+        }
+        Ok(Some(id))
+    }
+
+    pub fn resolve(&self, file: usize, reference: &TypeRef) -> Result<Type, Diagnostic> {
+        match reference {
+            TypeRef::Builtin(ty) => Ok(*ty),
+            TypeRef::Named(name, span) => self
+                .local(file, name)
+                .map(Type::Record)
+                .ok_or_else(|| Diagnostic::new("E103", *span, format!("unknown type '{name}'"))),
+            TypeRef::Qualified(alias, name, span) => self
+                .member(file, alias, name, *span)?
+                .map(Type::Record)
+                .ok_or_else(|| {
+                    Diagnostic::new("E103", *span, format!("unknown type '{alias}.{name}'"))
+                }),
         }
     }
 
+    pub fn check_public_type(&self, ty: Type, span: Span) -> Result<(), Diagnostic> {
+        if let Type::Record(id) = ty
+            && !self.ordered[id].public
+        {
+            return Err(Diagnostic::new(
+                "E115",
+                span,
+                "public declarations cannot expose a private record type",
+            )
+            .related(self.ordered[id].span));
+        }
+        Ok(())
+    }
+}
+
+pub fn check(catalog: &RecordNames<'_>) -> Result<Vec<RecordLayout>, Diagnostic> {
+    let ordered = &catalog.ordered;
     let mut kinds = Vec::new();
     let mut remaining = Vec::new();
     let mut dependents = vec![Vec::new(); ordered.len()];
@@ -186,13 +291,17 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
                 {
                     *ty
                 }
-                TypeRef::Named(name, span) => {
-                    let &target = names.get(name.as_str()).ok_or_else(|| {
-                        Diagnostic::new("E103", *span, format!("unknown type '{name}'"))
-                    })?;
+                TypeRef::Named(..) | TypeRef::Qualified(..) => {
+                    let kind = catalog.resolve(record.span.file, &field.ty)?;
+                    let Type::Record(target) = kind else {
+                        unreachable!("named types are records")
+                    };
+                    if record.public {
+                        catalog.check_public_type(kind, field.span)?;
+                    }
                     dependents[target].push(id);
                     count += 1;
-                    Type::Record(target)
+                    kind
                 }
                 _ => {
                     return Err(Diagnostic::new(
@@ -216,7 +325,13 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
         .collect();
     let mut layouts: Vec<Option<RecordLayout>> = (0..ordered.len()).map(|_| None).collect();
     while let Some(id) = ready.pop() {
-        layouts[id] = Some(record_layout(ordered[id], &kinds[id], &layouts)?);
+        layouts[id] = Some(record_layout(
+            id,
+            catalog.scope(ordered[id].span.file),
+            ordered[id],
+            &kinds[id],
+            &layouts,
+        )?);
         for &dependent in &dependents[id] {
             remaining[dependent] -= 1;
             if remaining[dependent] == 0 {

@@ -116,7 +116,11 @@ impl<'a> Tokens<'a> {
             return Ok(TypeRef::Builtin(self.ty()?));
         }
         let (name, span) = self.identifier()?;
-        Ok(TypeRef::Named(name, span))
+        if let Some(member) = self.member()? {
+            Ok(TypeRef::Qualified(name, member, self.cover(span)))
+        } else {
+            Ok(TypeRef::Named(name, span))
+        }
     }
 
     fn finish(&self) -> Result<(), Diagnostic> {
@@ -419,6 +423,7 @@ impl Parser<'_> {
         let line = self.take_line();
         check_indent(line, 0)?;
         let mut tokens = Tokens::new(line);
+        let public = tokens.word("public") || tokens.word("pub");
         tokens.word("struct");
         let (name, span) = tokens.identifier()?;
         tokens.finish()?;
@@ -438,7 +443,12 @@ impl Parser<'_> {
             tokens.finish()?;
             fields.push(Field { name, span, ty });
         }
-        Ok(Record { name, span, fields })
+        Ok(Record {
+            public,
+            name,
+            span,
+            fields,
+        })
     }
 
     fn function(&mut self) -> Result<Function, Diagnostic> {
@@ -517,12 +527,16 @@ pub(super) fn parse_lines(lines: &[Line]) -> Result<Unit, Diagnostic> {
     let mut functions = Vec::new();
     let mut records = Vec::new();
     while let Some(line) = parser.lines.get(parser.next) {
-        if Tokens::new(line).word("import") {
+        let mut header = Tokens::new(line);
+        if header.word("import") {
             imports.push(parser.import()?);
-        } else if Tokens::new(line).word("struct") {
-            records.push(parser.record()?);
         } else {
-            functions.push(parser.function()?);
+            let _ = header.word("public") || header.word("pub");
+            if header.word("struct") {
+                records.push(parser.record()?);
+            } else {
+                functions.push(parser.function()?);
+            }
         }
     }
     Ok(Unit {

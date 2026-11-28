@@ -5,7 +5,7 @@ use crate::hir::{
     Block, Expr, Expression, FileOperation, FileStatus, Function, FunctionBody, FunctionId,
     LengthKind, ListOperation, LocalId, Program, Statement, TestCase,
 };
-use crate::layout::RecordLayout;
+use crate::layout::{RecordLayout, RecordNames};
 use crate::source::Imports;
 use crate::syntax::{self, Operator, Type};
 
@@ -62,23 +62,13 @@ struct Symbols<'a> {
     imports: &'a [Imports],
     explicit_count: usize,
     records: &'a [RecordLayout],
+    record_names: &'a RecordNames<'a>,
     signatures: Vec<Signature>,
 }
 
 struct Signature {
     parameters: Vec<Type>,
     result: Type,
-}
-
-fn resolve_type(reference: &syntax::TypeRef, records: &[RecordLayout]) -> Result<Type, Diagnostic> {
-    match reference {
-        syntax::TypeRef::Builtin(ty) => Ok(*ty),
-        syntax::TypeRef::Named(name, span) => records
-            .iter()
-            .position(|record| record.name == *name)
-            .map(Type::Record)
-            .ok_or_else(|| Diagnostic::new("E103", *span, format!("unknown type '{name}'"))),
-    }
 }
 
 impl Symbols<'_> {
@@ -138,12 +128,17 @@ pub fn check(
     explicit_count: usize,
     mode: CheckMode,
 ) -> Result<Program, Diagnostic> {
-    let layouts = crate::layout::check(records)?;
+    let record_names = RecordNames::new(records, imports, explicit_count)?;
+    let layouts = crate::layout::check(&record_names)?;
     for record in records {
         if builtin(&record.name)
             || functions
                 .iter()
-                .any(|function| function.name == record.name)
+                .any(|function| {
+                    function.name == record.name
+                        && record_names.scope(function.span.file)
+                            == record_names.scope(record.span.file)
+                })
         {
             return Err(Diagnostic::new(
                 "E100",
@@ -155,14 +150,22 @@ pub fn check(
     let signatures = functions
         .iter()
         .map(|function| {
-            Ok(Signature {
-                parameters: function
-                    .parameters
-                    .iter()
-                    .map(|parameter| resolve_type(&parameter.ty, &layouts))
-                    .collect::<Result<Vec<_>, _>>()?,
-                result: resolve_type(&function.result, &layouts)?,
-            })
+            let parameters = function
+                .parameters
+                .iter()
+                .map(|parameter| {
+                    let ty = record_names.resolve(function.span.file, &parameter.ty)?;
+                    if function.public {
+                        record_names.check_public_type(ty, parameter.span)?;
+                    }
+                    Ok(ty)
+                })
+                .collect::<Result<Vec<_>, Diagnostic>>()?;
+            let result = record_names.resolve(function.span.file, &function.result)?;
+            if function.public {
+                record_names.check_public_type(result, function.span)?;
+            }
+            Ok(Signature { parameters, result })
         })
         .collect::<Result<Vec<_>, Diagnostic>>()?;
     let mut symbols = Symbols {
@@ -171,6 +174,7 @@ pub fn check(
         imports,
         explicit_count,
         records: &layouts,
+        record_names: &record_names,
         signatures,
     };
     let mut external_symbols = HashMap::new();
@@ -761,6 +765,11 @@ impl<'a> Checker<'a> {
                 (Type::FileStatus, Expr::FileStatus(status))
             }
             Parsed::QualifiedCall(alias, name, values) => {
+                if let Some(id) =
+                    self.symbols.record_names.member(self.file, alias, name, source.span)?
+                {
+                    return self.construct_record(id, values, source.span);
+                }
                 let id = self
                     .symbols
                     .resolve_member(self.file, alias, name, source.span)?;
@@ -1085,29 +1094,33 @@ impl<'a> Checker<'a> {
                 kind: Expr::Print(Box::new(value)),
             });
         }
-        if let Some(id) = self
-            .symbols
-            .records
-            .iter()
-            .position(|record| record.name == name)
-        {
-            let record = &self.symbols.records[id];
-            Self::arity(name, values, record.fields.len(), span)?;
-            let fields = values
-                .iter()
-                .zip(&record.fields)
-                .map(|(value, field)| self.expect(value, field.kind))
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok(Expression {
-                ty: Type::Record(id),
-                kind: Expr::RecordNew(id, fields),
-            });
+        if let Some(id) = self.symbols.record_names.local(self.file, name) {
+            return self.construct_record(id, values, span);
         }
         let id = self
             .symbols
             .resolve(self.file, name)
             .ok_or_else(|| unknown(span, name))?;
         self.call_function(id, name, values, span)
+    }
+
+    fn construct_record(
+        &mut self,
+        id: usize,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        let record = &self.symbols.records[id];
+        Self::arity(&record.name, values, record.fields.len(), span)?;
+        let fields = values
+            .iter()
+            .zip(&record.fields)
+            .map(|(value, field)| self.expect(value, field.kind))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Expression {
+            ty: Type::Record(id),
+            kind: Expr::RecordNew(id, fields),
+        })
     }
 
     fn call_function(

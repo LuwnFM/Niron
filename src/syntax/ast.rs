@@ -85,6 +85,7 @@ pub struct Unit {
 }
 
 pub struct Record {
+    pub public: bool,
     pub name: String,
     pub span: Span,
     pub fields: Vec<Field>,
@@ -106,6 +107,7 @@ pub struct Import {
 pub enum TypeRef {
     Builtin(Type),
     Named(String, Span),
+    Qualified(String, String, Span),
 }
 
 pub struct Function {
