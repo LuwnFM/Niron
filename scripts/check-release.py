@@ -1,4 +1,4 @@
-"""Check the release version, both README links and the localized release notes."""
+"""Check release version, localized documentation and license consistency."""
 
 import re
 import sys
@@ -6,8 +6,39 @@ import tomllib
 from pathlib import Path
 
 
+LICENSE_EXPRESSION = "MIT OR Apache-2.0 OR GPL-3.0-only"
+
+
+def check_licenses(root: Path, package: dict) -> None:
+    if package.get("license") != LICENSE_EXPRESSION:
+        raise ValueError("Cargo.toml has an unexpected license expression")
+
+    for name in (
+        "LICENSE", "LICENSE.ru.md", "LICENSING.md", "REUSE.toml",
+        "runtime/LICENSE", "examples/LICENSE", "docs/LICENSE",
+        "README.md", "README.ru.md", "CONTRIBUTING.md", "CONTRIBUTING.ru.md",
+        "site/README.md", "site/index.html", "site/ru/index.html",
+        "docs/policies.ru.md", "docs/repository-metadata.md",
+    ):
+        if LICENSE_EXPRESSION not in (root / name).read_text(encoding="utf-8"):
+            raise ValueError(f"{name} must state the current license options")
+
+    expected = {"MIT.txt", "Apache-2.0.txt", "GPL-3.0-only.txt"}
+    actual = {path.name for path in (root / "LICENSES").glob("*.txt")}
+    if actual != expected:
+        raise ValueError("LICENSES must contain the three standard project licenses")
+    for name, heading in (
+        ("MIT.txt", "MIT License"),
+        ("Apache-2.0.txt", "Apache License"),
+        ("GPL-3.0-only.txt", "GNU GENERAL PUBLIC LICENSE"),
+    ):
+        if heading not in (root / "LICENSES" / name).read_text(encoding="utf-8"):
+            raise ValueError(f"Missing standard license text: {name}")
+
+
 def check(root: Path) -> str:
     package = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    check_licenses(root, package)
     version = package["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError(f"expected a three-part release version, found {version}")
@@ -47,4 +78,4 @@ if __name__ == "__main__":
         version = check(Path(__file__).resolve().parents[1])
     except (OSError, ValueError, KeyError) as error:
         sys.exit(f"Release documentation: {error}")
-    print(f"Release documentation is consistent for v{version}")
+    print(f"Release documentation and license options are consistent for v{version}")

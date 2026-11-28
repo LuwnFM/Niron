@@ -66,6 +66,10 @@ for name, lang, url in (("index.html", "en", BASE), ("ru/index.html", "ru", BASE
     assert p.description and p.viewport and p.h1 == 1, name
     metadata = json.loads(p.json)
     assert metadata["url"] == url and "version" not in metadata, name
+    assert metadata["license"] == "https://github.com/LuwnFM/Niron/blob/main/LICENSING.md", name
+    source = (ROOT / name).read_text(encoding="utf-8")
+    assert "MIT OR Apache-2.0 OR GPL-3.0-only" in source, name
+    assert "https://github.com/LuwnFM/Niron/blob/main/LICENSE" in p.refs, name
     assert "https://github.com/LuwnFM/Niron/releases/latest" in p.refs, name
     assert "https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip" in p.refs, name
     assert {"main", "start", "language", "architecture", "roadmap", "licensing"} <= p.ids
