@@ -1,29 +1,25 @@
 # Niron licensing / Лицензирование Niron
 
-Public founder and maintainer: **LuwnFM**. This policy applies only to original Niron material that the relevant licensors have the right to license. Third-party material retains its applicable notices and licenses. No claim is made to ownership of third-party code, the programming-language concept or independently created implementations.
+Original Niron materials in this version are licensed at the recipient's option under **MIT OR Apache-2.0 OR GPL-3.0-only**.
 
-| Scope | SPDX identifier | Terms |
-| --- | --- | --- |
-| Compiler, CLI, build scripts, tests, website implementation and other original project code unless specified below | GPL-3.0-only | [GPLv3](LICENSE) |
-| Original runtime code under runtime/ | Apache-2.0 | [Apache license](runtime/LICENSE) |
-| Original examples under examples/, including interop bridges | MIT | [MIT license](examples/LICENSE) |
-| Original technical prose in README.md, README.ru.md, site/ and docs/ | CC-BY-4.0 | [CC BY 4.0](docs/LICENSE) |
-| Future standard library (not yet implemented) | Apache-2.0, planned | Individual files must be identified before release |
-| Brand artwork and logos under docs/assets/ and site/assets/ | Reserved to the extent protected and owned | [Brand policy](TRADEMARKS.md) |
-| Legal and project-policy texts | Reading and verbatim sharing allowed for informing users; underlying standard licenses keep their own terms | This is not a license grant for other materials |
+| Option | Standard license |
+| --- | --- |
+| MIT | [Full text](LICENSES/MIT.txt) |
+| Apache-2.0 | [Full text](LICENSES/Apache-2.0.txt) |
+| GPL-3.0-only | [Full text](LICENSES/GPL-3.0-only.txt) |
 
-Specific file notices and third-party license terms take precedence for the materials they cover. Standard license texts are not relicensed. See [COPYRIGHT](COPYRIGHT), [NOTICE](NOTICE), [SPDX mapping](REUSE.toml).
+The same choice applies to original compiler and tools, runtime and future original standard library, examples, tests, build scripts, technical documentation, website and original artwork, to the extent the respective rights holders can license them. No additional private licensing terms, mandatory royalties, activation, advertising or separate contributor agreement apply. Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Applications written in Niron
+Independently authored applications may use any license, including proprietary or commercial terms. Comply with the selected license for any Niron material included in the application and with third-party licenses. If distributing a GPL-covered derivative under GPL, comply with its corresponding-source and other requirements. MIT and Apache-2.0 are independent permissive alternatives. Standard license texts are unmodified; they govern in case of conflict.
 
-Using the compiler does not by itself impose GPL on an application's independently authored code. Niron's runtime is licensed separately because it may be compiled into generated programs. Applications can be proprietary, commercial or open source; comply with licenses of the runtime, copied example code and any linked third-party components. No splash screen, advertising credit, royalty, paid activation, revenue threshold or mandatory commercial contact is required merely to use Niron. Redistribution of the compiler or a covered derivative requires compliance with GPLv3, including corresponding source when conveying binaries as applicable. Private modifications do not by themselves require public disclosure.
+Third-party material retains its own terms and notices; see [THIRD-PARTY.md](THIRD-PARTY.md). Copyright and attribution notices are preserved where required. This is a copyright license grant, not a claim of trademark registration or a grant of rights beyond the selected standard license (including Apache-2.0 section 6). No endorsement is implied. Previous releases and existing irrevocable public license grants are not withdrawn or retroactively modified.
 
-Optional commercial licenses for rights actually controlled by LuwnFM and voluntary services are described in [COMMERCIAL-LICENSING.md](COMMERCIAL-LICENSING.md). Nothing in that policy restricts existing open-source grants. Contributor authorship and third-party rights are preserved.
-
-[Russian policy explanations / Русские пояснения](docs/policies.ru.md)
+In the Windows distribution the license texts are in the `licenses/` directory. Public maintainer: LuwnFM.
 
 ## Русское пояснение
 
-Компилятор распространяется по GPL версии 3 без автоматического выбора последующих версий. Рантайм — Apache 2.0; примеры — MIT; оригинальные технические тексты — CC BY 4.0. Будущая стандартная библиотека планируется под Apache 2.0. Название и логотип регулируются отдельно. Никаких обязательных отчислений или рекламного упоминания за обычное использование языка. Пользователи сохраняют права на собственные программы; соблюдение лицензий включённых компонентов обязательно.
+Оригинальные материалы этой версии Niron — компилятор, инструменты, рантайм, примеры, тесты, документация, сайт и собственная графика — распространяются по **MIT OR Apache-2.0 OR GPL-3.0-only** на выбор получателя. Та же модель предусмотрена для оригинальной стандартной библиотеки. Это три альтернативы, а не три одновременно обязательных лицензии.
 
-Тексты стандартных лицензий применяются непосредственно. Пояснения не изменяют их условия. Политика применяется к этой версии исходников и не заменяет проверку прав на материалы или условия уже совершённых поставок. Тексты лицензий взяты из SPDX License List v3.26.0, без изменения условий; в MIT заполнено уведомление о правообладателе оригинальных примеров.
+Нет дополнительных частных лицензионных условий, обязательных отчислений, активации, рекламы или отдельного соглашения о вкладе. Программы пользователей могут быть закрытыми и коммерческими при соблюдении лицензий включённых материалов. При выборе GPL для распространяемой охватываемой производной работы действуют её требования к исходному коду. MIT и Apache-2.0 остаются самостоятельными разрешительными вариантами.
+
+Сторонние материалы сохраняют свои лицензии и уведомления. Предоставленные ранее права и условия исторических выпусков не отзываются. Новая лицензия применяется в пределах прав соответствующих правообладателей; оригинальные тексты стандартных лицензий имеют приоритет. Отдельных правил лицензирования графики нет, но лицензия не подразумевает официальное одобрение проекта или права на товарные знаки сверх её стандартных условий.

@@ -10,7 +10,7 @@
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-2575b9">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-59636e">
   <img alt="Stage" src="https://img.shields.io/badge/stage-early%20prototype-e2a54e">
-  <a href="LICENSING.md"><img alt="Compiler GPL-3.0-only" src="https://img.shields.io/badge/compiler-GPL--3.0--only-168a80"></a>
+  <a href="LICENSING.md"><img alt="MIT or Apache 2.0 or GPLv3" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache%202.0%20%2F%20GPLv3-168a80"></a>
 </p>
 <p align="center">
   <strong><a href="https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip">Скачать Windows x64 (ZIP)</a></strong>
@@ -39,11 +39,10 @@
 
 **LuwnFM** — публичный псевдоним автора и сопровождающего проекта Niron.
 
-- Компилятор и инструменты — [GPL-3.0-only](LICENSE).
-- Рантайм — [Apache-2.0](runtime/LICENSE); будущая стандартная библиотека планируется под Apache-2.0.
-- Примеры — [MIT](examples/LICENSE); оригинальные технические тексты — [CC BY 4.0](docs/LICENSE). Логотип регулируется отдельно.
+- Оригинальные материалы Niron (компилятор, рантайм, инструменты, примеры, документация, сайт и графика) — **MIT OR Apache-2.0 OR GPL-3.0-only**, одна лицензия на выбор. [Условия](LICENSE) · [Полные тексты](LICENSES) · [Карта лицензий](LICENSING.md).
 - Программы пользователей могут быть закрытыми и коммерческими при соблюдении лицензий включённых компонентов. Нет обязательных отчислений, регистрации, рекламного упоминания или логотипа.
-- [Корпоративное сотрудничество](COMMERCIAL-LICENSING.md) добровольно; [политика вклада](CLA.md), [управление](GOVERNANCE.md), [бренд](TRADEMARKS.md), [полная карта лицензий](LICENSING.md).
+- Отдельное соглашение о вкладе не требуется. Вклад распространяется по тем же открытым условиям. [Участие в разработке](CONTRIBUTING.ru.md).
+- Сторонние материалы сохраняют собственные лицензии и уведомления. Предыдущие выпуски сохраняют первоначальные условия; новые права предоставляются только в пределах прав соответствующих правообладателей.
 
 Новая политика относится к актуальным исходникам; ранее опубликованные бинарные комплекты не подменяются. Поставка последующих версий должна включать уведомления и соответствующие исходники. [План проверки сторонних компонентов](THIRD-PARTY.md).
 

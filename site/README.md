@@ -6,7 +6,7 @@ GitHub Pages is enabled with GitHub Actions as the selected source. Pushes affec
 
 Local preview: python3 -m http.server 8000 --directory site. Open http://localhost:8000. The workflow validates internal links, metadata and sitemap, then tests layout at four viewport sizes before deployment. Search Console, Bing and independent archiving are deferred by the founder. Submit the sitemap only after the actual site is live. Project Pages does not control robots.txt at the root of luwnfm.github.io.
 
-Site code: GPL-3.0-only; original technical prose: CC BY 4.0; logo: separate brand policy. See ../LICENSING.md.
+Original site code, text and artwork: MIT OR Apache-2.0 OR GPL-3.0-only, at your option. See ../LICENSING.md.
 
 ## Русский
 

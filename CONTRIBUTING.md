@@ -22,7 +22,7 @@ Use [Issues](https://github.com/LuwnFM/Niron/issues/new/choose). Include version
 
 PRs should record changes, tests, compatibility and known limitations; keep English and Russian usage instructions and specification synchronized. See [localization](docs/localization.md).
 
-See [LICENSING.md](LICENSING.md) for component licenses and [CLA.md](CLA.md) for rights clearance. External contributions requiring additional rights must not be merged until a reviewed authorization procedure is in place. Core team contracts remain separate and confidential. Do not post signed agreements or legal identity in issues or PRs.
+By intentionally submitting a contribution for inclusion, you offer the original material under MIT OR Apache-2.0 OR GPL-3.0-only, unless explicitly agreed otherwise. Submit only material you are authorized to license. Preserve third-party notices and identify any separately licensed content. No separate contributor license agreement or copyright assignment is required. See [LICENSING.md](LICENSING.md). Public aliases are sufficient for attribution.
 
 For each release, bump the version in `Cargo.toml` and `Cargo.lock`, update the current release link and changed features or commands in both READMEs, and write English and Russian notes in `docs/releases/<version>.md`. Update examples and the website when their instructions or feature descriptions change. Keep the website download link pointed at the latest release. CI runs `python3 scripts/check-release.py` before publication.
 

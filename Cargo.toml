@@ -4,7 +4,7 @@ version = "0.2.2"
 edition = "2024"
 rust-version = "1.93"
 publish = false
-license = "GPL-3.0-only"
+license = "MIT OR Apache-2.0 OR GPL-3.0-only"
 repository = "https://github.com/LuwnFM/Niron"
 
 [dependencies]

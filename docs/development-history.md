@@ -2,7 +2,7 @@
 
 - 2026-11-28: public repository created; initial native compiler prototype 0.1.0, portable Windows x64 distribution and Rust/Python/Java adapter smoke tests.
 - 2026-11-28: 0.1.1 release published with source file launch, per-user file association registration, portable package and SHA-256 manifest.
-- 2026-11-28: adopted a GPL-based compiler licensing direction, optional commercial cooperation, CLA for external contributors and separate rights agreements for core team.
+- 2026-11-28: initial component licensing superseded for current original project material by MIT OR Apache-2.0 OR GPL-3.0-only in 0.2.2; previous public grants remain in effect.
 
 Primary records: [commits](https://github.com/LuwnFM/Niron/commits/main/), [releases](https://github.com/LuwnFM/Niron/releases), [language plan](language-core-plan.md). Dates record project activity, not patent priority or a government registration. AI-assisted implementation and documentation have been used; retain actual records of human decisions and rights provenance.
 

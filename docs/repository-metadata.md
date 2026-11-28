@@ -14,7 +14,7 @@ https://luwnfm.github.io/Niron/
 
 niron, programming-language, compiler, compiler-construction, compiled-language, language-design, static-typing, type-inference, native-code, rust, cranelift, cross-platform, cross-compilation, developer-tools, ffi, c-abi, cli, portable, windows, linux
 
-Show Releases. Show Packages only when real packages exist. Issues enabled; Discussions optional. Compiler GPL-3.0-only, runtime Apache-2.0, examples MIT, original technical prose CC BY 4.0. Public founder alias LuwnFM.
+Show Releases. Show Packages only when real packages exist. Issues enabled; Discussions optional. Original project materials: MIT OR Apache-2.0 OR GPL-3.0-only. Public founder alias LuwnFM.
 
 English is primary; Russian remains supported. Helmet emblem with two swords and orange lightning, grouped badges, download link and collapsible technical tables.
 

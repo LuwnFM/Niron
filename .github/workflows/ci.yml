@@ -255,7 +255,7 @@ jobs:
                   "README.ru.md", "CONTRIBUTING.ru.md", "docs/language-core-plan.en.md", "docs/design-growth.en.md",
                   "runtime/LICENSE", "examples/LICENSE", "docs/LICENSE",
                   "licenses/GPL-3.0-only.txt", "licenses/Apache-2.0.txt",
-                  "licenses/MIT.txt", "licenses/CC-BY-4.0.txt",
+                  "licenses/MIT.txt",
               }
               missing = required - names
               if missing:

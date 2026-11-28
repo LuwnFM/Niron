@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-2575b9">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-59636e">
-  <a href="LICENSING.md"><img alt="Compiler GPL-3.0-only" src="https://img.shields.io/badge/compiler-GPL--3.0--only-168a80"></a>
+  <a href="LICENSING.md"><img alt="MIT or Apache 2.0 or GPLv3" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache%202.0%20%2F%20GPLv3-168a80"></a>
 </p>
 <p align="center"><strong><a href="https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip">Download Windows x64 (ZIP)</a></strong> · <a href="https://github.com/LuwnFM/Niron/releases">Releases</a></p>
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
@@ -354,18 +354,17 @@ Version proposals: 0.1 foundation; 0.2 core/modules/dynamic strings/numbers/coll
 
 ## Contributing
 
-Choose a stage and corresponding specification rule. For new behavior, propose examples before changing semantics. Trace syntax → semantics → codegen and add executable or negative regression cases, including diagnostic code/range. Verify format idempotence and behavior preservation. Run the tests above; record exact commit, commands, platforms and remaining limitations. See [CONTRIBUTING.md](CONTRIBUTING.md), [CLA policy](CLA.md), [governance](GOVERNANCE.md), [security](SECURITY.md) and [privacy](PRIVACY.md).
+Choose a stage and corresponding specification rule. For new behavior, propose examples before changing semantics. Trace syntax → semantics → codegen and add executable or negative regression cases, including diagnostic code/range. Verify format idempotence and behavior preservation. Run the tests above; record exact commit, commands, platforms and remaining limitations. See [CONTRIBUTING.md](CONTRIBUTING.md), [governance](GOVERNANCE.md), [security](SECURITY.md) and [privacy](PRIVACY.md).
 
 ### Licensing and authorship
 
-- Compiler and tools: [GPL-3.0-only](LICENSE).
-- Runtime: [Apache-2.0](runtime/LICENSE); future stdlib planned under Apache-2.0.
-- Examples: [MIT](examples/LICENSE); original technical prose: [CC BY 4.0](docs/LICENSE).
-- Brand and emblem: [separate brand policy](TRADEMARKS.md).
-- Founder/public maintainer: LuwnFM. No advertising credit, royalties, activation or compulsory commercial contact for using Niron.
-- Independently authored applications can be commercial and proprietary subject to included components' licenses. Distributing covered compiler derivatives requires GPL compliance. [Full component map](LICENSING.md) · [Russian policy explanations](docs/policies.ru.md) · [voluntary enterprise cooperation](COMMERCIAL-LICENSING.md) · [third-party obligations](THIRD-PARTY.md).
+Original Niron materials (compiler, runtime, tools, examples, documentation, website and artwork) are available under **MIT OR Apache-2.0 OR GPL-3.0-only**, at your option. See [LICENSE](LICENSE), [full license texts](LICENSES) and [LICENSING.md](LICENSING.md).
 
-The new licensing policy applies to current licensable original sources, not a silent replacement of old releases. Future binaries must include notices and corresponding source; provenance and third-party compliance require review. Contributor CLA is a draft pending legal review; external contributions requiring rights must not be merged until documented authorization is obtained.
+- Public maintainer: LuwnFM.
+- No separate contributor agreement, royalties, activation or compulsory commercial contact.
+- Independently authored applications may be closed-source or commercial; respect the licenses of any included components.
+- Third-party materials retain their own licenses and notices. Existing releases retain their original terms. A license grant covers only material the licensors are authorized to license.
+- Contributions follow the same open-source terms; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
 

@@ -1,9 +1,5 @@
 # Governance
 
-Niron is founder-led. Public founder and maintainer: LuwnFM. Roadmap, language specification, licensing and release approval are maintained in the project repository. Decisions should record rationale, alternatives, tests and compatibility effects.
+Niron is maintained publicly by LuwnFM and contributors. Roadmap, language specification, licensing and release approval are maintained in the project repository. Decisions should record rationale, alternatives, tests and compatibility effects.
 
-Maintainers may be delegated code review, release and operational responsibilities. Repository permissions do not convey ownership or rights to sublicense. Commercial licensing, brand authorization, transfer of intellectual property and changes to licensing require authorization from the relevant actual rights holders and applicable agreements.
-
-Contributors keep authorship. External contributions follow [CLA.md](CLA.md); core team arrangements follow separate private contracts. A CLA is not an exclusive assignment. If governance is delegated, any retained IP rights remain governed by the underlying agreements.
-
-Future license changes apply prospectively to material lawfully relicensable; they cannot retract existing irrevocable public license grants. A sale, foundation or company structure would need separate documentation and legal review.
+Maintainers review contributions and releases. Contributors retain their respective rights and submit original contributions under the same open-source options as the project; see [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSING.md](LICENSING.md). No separate contributor agreement or copyright assignment is required. Repository permissions do not convey ownership. Existing public license grants cannot be withdrawn by a subsequent license change.

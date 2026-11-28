@@ -1,6 +1,5 @@
 Niron Programming Language
-Copyright (c) 2026 LuwnFM, as to original Niron material in which LuwnFM owns copyright.
-Other contributors retain their respective authorship and rights unless transferred by a valid separate agreement.
+Copyright (c) 2026 LuwnFM and contributors, as to material in which each holds copyright.
 Third-party components retain their respective copyright and license notices.
-No assertion is made of exclusive rights in independently created code, unprotectable ideas, syntax, or solely machine-generated material where not protected by applicable law.
-See LICENSING.md and AUTHORS.md.
+Original materials: MIT OR Apache-2.0 OR GPL-3.0-only.
+See LICENSE, LICENSING.md and AUTHORS.md.
