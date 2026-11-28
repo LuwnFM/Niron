@@ -1105,7 +1105,10 @@ fn rejects_invalid_numeric_conversions() {
 #[test]
 fn rejects_borrow_escape_and_overlapping_arguments() {
     for (source, code) in [
-        ("fn bad(n borrow Int)\n    print(n)\nfn main\n    print(0)\n", "E119"),
+        (
+            "fn bad(n borrow Int)\n    print(n)\nfn main\n    print(0)\n",
+            "E119",
+        ),
         (
             "extern fn bad(bytes borrow Buffer)\nfn main\n    print(0)\n",
             "E110",

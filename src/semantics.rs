@@ -924,12 +924,18 @@ impl<'a> Checker<'a> {
                     )
                     .related(parameter.span));
                 };
-                let local = self.local(owner).ok_or_else(|| unknown(value.span, owner))?;
+                let local = self
+                    .local(owner)
+                    .ok_or_else(|| unknown(value.span, owner))?;
                 if local.ty != parameter.ty {
                     return Err(Diagnostic::new(
                         "E103",
                         value.span,
-                        format!("expected {}, found {}", parameter.ty.name(), local.ty.name()),
+                        format!(
+                            "expected {}, found {}",
+                            parameter.ty.name(),
+                            local.ty.name()
+                        ),
                     )
                     .related(parameter.span));
                 }

@@ -87,7 +87,10 @@ impl Report {
         for case in &report.tests {
             if case.name.is_empty()
                 || case.scenario_fingerprint.len() != 16
-                || !case.scenario_fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
+                || !case
+                    .scenario_fingerprint
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit())
                 || case.observed.ok != (case.observed.exit_code == Some(0))
             {
                 return Err("invalid baseline test observation".into());
@@ -158,7 +161,10 @@ impl Report {
                 },
             });
         }
-        let ok = self.ok && cases.iter().all(|case| matches!(case.status, "unchanged" | "added"));
+        let ok = self.ok
+            && cases
+                .iter()
+                .all(|case| matches!(case.status, "unchanged" | "added"));
         Ok(Comparison {
             ok,
             baseline_compiler_version: baseline.compiler_version.clone(),

@@ -577,7 +577,8 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     );
                 }
                 Some(
-                    "Buffer" | "buffer" | "buffer_push" | "buffer_pop" | "buffer_empty" | "move" | "borrow",
+                    "Buffer" | "buffer" | "buffer_push" | "buffer_pop" | "buffer_empty" | "move"
+                    | "borrow",
                 ) => {
                     println!("var name = buffer() creates an owned byte buffer.");
                     println!(
