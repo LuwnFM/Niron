@@ -278,13 +278,17 @@ pub fn object(
             .iter()
             .map(|&ty| builder.declare_var(value_type(ty, pointer)))
             .collect();
-        let return_area = matches!(function.result, Type::Record(_))
-            .then(|| builder.block_params(entry)[0]);
+        let return_area =
+            matches!(function.result, Type::Record(_)).then(|| builder.block_params(entry)[0]);
         for (index, variable) in variables.iter().take(function.parameters.len()).enumerate() {
             let value = builder.block_params(entry)[index + usize::from(return_area.is_some())];
             builder.def_var(*variable, value);
         }
-        for (&variable, &ty) in variables.iter().zip(&function.locals).skip(function.parameters.len()) {
+        for (&variable, &ty) in variables
+            .iter()
+            .zip(&function.locals)
+            .skip(function.parameters.len())
+        {
             if let Type::Record(id) = ty {
                 let address = record_slot(&mut builder, pointer, &program.records[id]);
                 builder.def_var(variable, address);
@@ -328,7 +332,11 @@ fn define(module: &mut ObjectModule, id: FuncId, context: &mut Context) -> Backe
     Ok(())
 }
 
-fn record_slot(builder: &mut FunctionBuilder<'_>, pointer: MachineType, record: &RecordLayout) -> Value {
+fn record_slot(
+    builder: &mut FunctionBuilder<'_>,
+    pointer: MachineType,
+    record: &RecordLayout,
+) -> Value {
     let slot = builder.create_sized_stack_slot(StackSlotData::new(
         StackSlotKind::ExplicitSlot,
         record.size as u32,
@@ -533,12 +541,9 @@ impl Generator<'_, '_> {
                 source,
                 field.offset as i32,
             );
-            self.builder.ins().store(
-                MemFlags::new(),
-                value,
-                destination,
-                field.offset as i32,
-            );
+            self.builder
+                .ins()
+                .store(MemFlags::new(), value, destination, field.offset as i32);
         }
     }
 

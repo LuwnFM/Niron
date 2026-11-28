@@ -1613,7 +1613,6 @@ fn rejects_invalid_record_layouts_and_constructor_types() {
     }
 }
 
-
 #[test]
 fn scalar_record_values_copy_and_return_across_calls() {
     let directory = tempfile::tempdir().unwrap();
@@ -1650,11 +1649,20 @@ fn scalar_record_values_copy_and_return_across_calls() {
 #[test]
 fn scalar_records_reject_type_errors_and_foreign_aggregate_arguments() {
     for (source, code) in [
-        ("struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.nope)\n", "E102"),
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.nope)\n",
+            "E102",
+        ),
         ("struct A\n    x Int\nfn main\n    print(A(1))\n", "E103"),
-        ("struct A\n    x Int\nextern fn external(a A)\nfn main\n    print(0)\n", "E110"),
+        (
+            "struct A\n    x Int\nextern fn external(a A)\nfn main\n    print(0)\n",
+            "E110",
+        ),
         ("struct A\n    x Int\nfn main\n    let a = A()\n", "E104"),
-        ("struct A\n    x Int\nstruct B\n    x Int\nfn main\n    var a = A(1)\n    a = B(2)\n", "E103"),
+        (
+            "struct A\n    x Int\nstruct B\n    x Int\nfn main\n    var a = A(1)\n    a = B(2)\n",
+            "E103",
+        ),
     ] {
         let (output, json) = check(source);
         assert_eq!(output.status.code(), Some(1), "{source}: {json}");

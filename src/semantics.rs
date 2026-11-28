@@ -140,7 +140,11 @@ pub fn check(
 ) -> Result<Program, Diagnostic> {
     let layouts = crate::layout::check(records)?;
     for record in records {
-        if builtin(&record.name) || functions.iter().any(|function| function.name == record.name) {
+        if builtin(&record.name)
+            || functions
+                .iter()
+                .any(|function| function.name == record.name)
+        {
             return Err(Diagnostic::new(
                 "E100",
                 record.span,
@@ -231,7 +235,10 @@ pub fn check(
     }
     if let Some(id) = entry {
         let main = functions[id];
-        if main.body.is_none() || !main.parameters.is_empty() || symbols.signatures[id].result != Type::Void {
+        if main.body.is_none()
+            || !main.parameters.is_empty()
+            || symbols.signatures[id].result != Type::Void
+        {
             return Err(Diagnostic::new(
                 "E101",
                 main.span,
@@ -589,7 +596,10 @@ impl<'a> Checker<'a> {
                         return Err(Diagnostic::new(
                             "E106",
                             *span,
-                            format!("expected a return value of type {}", self.symbols.type_name(ty)),
+                            format!(
+                                "expected a return value of type {}",
+                                self.symbols.type_name(ty)
+                            ),
                         ));
                     }
                 };
@@ -678,12 +688,17 @@ impl<'a> Checker<'a> {
                     && let Type::Record(id) = local.ty
                 {
                     let record = &self.symbols.records[id];
-                    let field = record.fields.iter().position(|field| field.name == *name)
-                        .ok_or_else(|| Diagnostic::new(
-                            "E102",
-                            source.span,
-                            format!("record '{}' has no field '{name}'", record.name),
-                        ))?;
+                    let field = record
+                        .fields
+                        .iter()
+                        .position(|field| field.name == *name)
+                        .ok_or_else(|| {
+                            Diagnostic::new(
+                                "E102",
+                                source.span,
+                                format!("record '{}' has no field '{name}'", record.name),
+                            )
+                        })?;
                     return Ok(Expression {
                         ty: record.fields[field].kind,
                         kind: Expr::RecordField(local.id, id, field),
@@ -1013,14 +1028,23 @@ impl<'a> Checker<'a> {
                 ));
             }
             if matches!(value.ty, Type::Record(_)) {
-                return Err(Diagnostic::new("E103", values[0].span, "print record fields individually"));
+                return Err(Diagnostic::new(
+                    "E103",
+                    values[0].span,
+                    "print record fields individually",
+                ));
             }
             return Ok(Expression {
                 ty: Type::Void,
                 kind: Expr::Print(Box::new(value)),
             });
         }
-        if let Some(id) = self.symbols.records.iter().position(|record| record.name == name) {
+        if let Some(id) = self
+            .symbols
+            .records
+            .iter()
+            .position(|record| record.name == name)
+        {
             let record = &self.symbols.records[id];
             Self::arity(name, values, record.fields.len(), span)?;
             let fields = values
@@ -1069,7 +1093,11 @@ impl<'a> Checker<'a> {
         }
         let scope = self.active_borrows.len();
         let mut arguments = Vec::with_capacity(values.len());
-        for ((value, parameter), &ty) in values.iter().zip(&definition.parameters).zip(&signature.parameters) {
+        for ((value, parameter), &ty) in values
+            .iter()
+            .zip(&definition.parameters)
+            .zip(&signature.parameters)
+        {
             if parameter.borrowed {
                 let owner = match &value.kind {
                     syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => owner,

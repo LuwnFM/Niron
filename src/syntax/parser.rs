@@ -3,7 +3,8 @@ use crate::diagnostic::{Diagnostic, Span};
 use super::alias::Alias;
 use super::lexer::{Kind, Line, Token, at, lex};
 use super::{
-    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, TypeRef, Unit,
+    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type,
+    TypeRef, Unit,
 };
 
 pub(super) fn reserved(word: &str) -> bool {
