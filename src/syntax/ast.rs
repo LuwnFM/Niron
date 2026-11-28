@@ -128,6 +128,15 @@ pub enum Statement {
         condition: Expression,
         body: Vec<Self>,
     },
+    For {
+        name: String,
+        span: Span,
+        start: Expression,
+        end: Expression,
+        body: Vec<Self>,
+    },
+    Break(Span),
+    Continue(Span),
     Return(Span, Option<Expression>),
 }
 

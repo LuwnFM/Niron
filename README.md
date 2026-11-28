@@ -15,7 +15,7 @@
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
 <p align="center"><a href="https://luwnfm.github.io/Niron/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
 
-**Release notes** [v0.2.2](docs/releases/0.2.2.md)
+**Release notes** [v0.2.3](docs/releases/0.2.3.md)
 
 > [!NOTE]
 > Niron is an early prototype, not a stable language specification. See [the latest published release](https://github.com/LuwnFM/Niron/releases/latest) for the current downloadable version. Planned features are distinguished from implemented behavior.
@@ -214,7 +214,7 @@ fn main
 - Four spaces per block; blank lines and # comments do not change nesting; LF/CRLF supported. No block colons or braces.
 - let declares immutable locals; variable/var mutable locals. Initializers determine local types. Block scope, case-sensitive names.
 - Integer is signed i64; Boolean; Text literals are UTF-8. Arguments and operands evaluate left to right with standard arithmetic precedence. Integer division truncates toward zero. R001 = overflow; R002 = division/remainder by zero.
-- if/else, while, return. Conditions require Boolean. Return analysis treats a loop as potentially skipped.
+- if/else, while, for index from start to end, break, continue, return. Conditions require Boolean. Integer ranges are half-open, bounds are evaluated once, and the index is immutable and local. Return analysis treats a loop as potentially skipped.
 - Short forms are `Int` for `Integer`, `Bool` for `Boolean`, `fn` for `function`, `var` for `variable`, `pub` for `public`, and `prnt` for `print`. Run `niron help Int` or `niron help pub` for the canonical names.
 
 check --json includes ok, path and diagnostics with code, message and range. Coordinates are one-based; columns count Unicode characters; end column is exclusive. Process exit codes: 0 success, 1 source or arithmetic error, 2 tool invocation or linking failure. Binary file I/O and named test scenarios are available; microphone access remains planned.
@@ -299,11 +299,11 @@ fn append(bytes borrow Buffer, value Int)
 
 fn main
     var bytes = buffer()
-    append(borrow bytes, 42)
+    append(bytes, 42)
     print(buffer_pop(bytes))
 ```
 
-Borrowed parameters do not take ownership. They cannot be moved, stored as owners or returned as references. Another argument cannot access the same exclusively borrowed collection. Nested reborrowing is allowed. [Rules and cases](docs/core-0.2.2.en.md#scoped-borrowing).
+The parameter declaration specifies borrowing; a named argument is borrowed automatically, or may still be written as `borrow bytes`. Ownership transfer still requires `move`. Borrowed parameters do not take ownership. They cannot be moved, stored as owners or returned as references. Another argument cannot access the same exclusively borrowed collection. Nested reborrowing is allowed. [Current rules](docs/core-0.2.3.en.md#borrowing-and-loops).
 
 ### Files and typed status
 
@@ -337,6 +337,10 @@ A restricted local-owner byte buffer introduces expandable storage: `var tape = 
 Niron has its own line-oriented lexer, indentation parser, AST, type/resource checker, typed HIR, native lowering, formatter and behavior comparison. These implement Niron's semantics; Cranelift and the linker remain external components. Conventional algorithms are deliberately reused where suitable. The objective is a coherent readable native language with explicit resource boundaries, equivalent full/short names and built-in behavior checks, not novelty in every algorithm.
 
 [Implementation comparison with Rust 1.93.0, abbreviation contract, tool status and roadmap](docs/implementation-identity.en.md) · [Русский](docs/implementation-identity.ru.md).
+
+### Core-first priorities
+
+Keep Cranelift and measure actual compile time, startup, executable size and runtime before considering another backend. The immediate work is aggregate layouts, uniform typed failures, generic collections and safe FFI boundaries; platform-specific audio/bot examples remain acceptance scenarios, not simultaneous product tracks. [Core-first acceptance gates and current loop rules](docs/core-0.2.3.en.md).
 
 ## Design growth risk
 
@@ -567,7 +571,7 @@ Resource ownership and error propagation must be defined before these examples a
 | Priority | Features |
 | --- | --- |
 | Critical | Dynamic strings, arrays/lists, byte buffers, modules, Float32/Float64 |
-| High | Integer widths, structs, enums, maps, for/break/continue, logic, Option/Result, ownership/borrowing, generics, interfaces |
+| High | Integer widths, structs, enums, maps, logic, Option/Result, ownership/borrowing, generic collections, interfaces and collection iteration |
 | Medium | Pattern matching, closures, threads, async/await |
 | Later | Compile-time evaluation, SIMD, GPU |
 | Requires decision | Macros |

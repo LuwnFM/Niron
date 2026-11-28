@@ -1,0 +1,25 @@
+fn main
+    var sum = 0
+    var end = 7
+    for i from 0 to end
+        let text = "temporary" + " text"
+        var bytes = buffer()
+        buffer_push(bytes, i)
+        end = 0
+        if i == 2
+            continue
+        if i == 5
+            break
+        sum = sum + buffer_pop(bytes)
+    print(sum)
+    var count = 0
+    while count < 10
+        count = count + 1
+        for j from 0 to 4
+            if j == 1
+                break
+        if count == 2
+            continue
+        if count == 4
+            break
+    print(count)

@@ -1065,7 +1065,7 @@ fn test_runner_reports_failures_continues_and_isolates_working_directories() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/core-tests.nrn");
     let example = compiler().arg("test").arg(example).output().unwrap();
     assert!(example.status.success(), "{example:?}");
-    assert!(String::from_utf8_lossy(&example.stdout).ends_with("6 passed, 0 failed\n"));
+    assert!(String::from_utf8_lossy(&example.stdout).ends_with("8 passed, 0 failed\n"));
 }
 
 #[test]
@@ -1346,5 +1346,49 @@ fn full_and_short_spellings_share_native_behavior_and_help() {
         let short = compiler().args(["help", short]).output().unwrap();
         assert!(full.status.success() && short.status.success());
         assert_eq!(full.stdout, short.stdout);
+    }
+}
+
+#[test]
+fn rejects_invalid_range_and_loop_resource_transfers() {
+    for (source, code) in [
+        ("fn main\n    break\n", "E120"),
+        ("fn main\n    continue\n", "E120"),
+        (
+            "fn main\n    for i from 0.0 to 1\n        print(i)\n",
+            "E103",
+        ),
+        (
+            "fn main\n    for i from 0 to 1\n        i = 2\n",
+            "E105",
+        ),
+        (
+            "fn main\n    for i from 0 to 1\n        print(i)\n    print(i)\n",
+            "E102",
+        ),
+        (
+            "fn main\n    var bytes = buffer()\n    for i from 0 to 1\n        var moved = move bytes\n        break\n",
+            "E116",
+        ),
+        (
+            "fn main\n    var bytes = buffer()\n    while true\n        var moved = move bytes\n        continue\n",
+            "E116",
+        ),
+        (
+            "fn bad(a borrow Buffer, b borrow Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    bad(bytes, bytes)\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer, b Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    bad(bytes, move bytes)\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer, n Int)\n    print(n)\nfn main\n    var bytes = buffer()\n    bad(bytes, len(bytes))\n",
+            "E119",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }

@@ -129,3 +129,7 @@ Explicit exclusive call-scoped borrowing for Buffer and IntList, Integer/Float64
 ## Implementation identity and ecosystem checkpoint
 
 See [implementation identity](implementation-identity.en.md) for the comparison with rustc 1.93.0, verified alias rules, remaining tooling gaps and the proposed sequence through 1.0. This supplements the core plan; no new syntax is declared implemented by the comparison.
+
+## 0.2.3 usability checkpoint
+
+Call-scoped exclusive borrowing is inferred from the parameter mode for an existing named Buffer or IntList; explicit `borrow name` remains valid. Transfers still require `move`. Integer `for index from start to end`, `break` and `continue` use structured control flow and scope cleanup. See [current rules and core-first acceptance gates](core-0.2.3.en.md).

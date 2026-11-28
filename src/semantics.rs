@@ -26,6 +26,7 @@ struct Checker<'a> {
     moved: Vec<Option<Span>>,
     borrowed_parameters: Vec<LocalId>,
     active_borrows: Vec<(LocalId, Span)>,
+    loop_entries: Vec<Vec<Option<Span>>>,
 }
 
 fn builtin(name: &str) -> bool {
@@ -209,6 +210,7 @@ pub fn check(
                 moved: Vec::new(),
                 borrowed_parameters: Vec::new(),
                 active_borrows: Vec::new(),
+                loop_entries: Vec::new(),
             }
             .function(function)
         })
@@ -354,6 +356,19 @@ impl<'a> Checker<'a> {
         })
     }
 
+    fn preserve_loop_owners(&self, incoming: &[Option<Span>]) -> Result<(), Diagnostic> {
+        for (before, after) in incoming.iter().zip(&self.moved) {
+            if let (None, Some(span)) = (before, after) {
+                return Err(Diagnostic::new(
+                    "E116",
+                    *span,
+                    "a collection available before the loop must be restored before leaving or repeating it",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn statement(
         &mut self,
         source: &'a syntax::Statement,
@@ -439,21 +454,53 @@ impl<'a> Checker<'a> {
                 let incoming = self.moved.clone();
                 let condition = self.expect(condition, Type::Boolean)?;
                 let exit = self.moved[..incoming.len()].to_vec();
+                self.loop_entries.push(incoming.clone());
                 let body = self.nested(body)?;
-                // A back edge must preserve the availability assumed by the next test.
+                self.loop_entries.pop();
                 if !body.returns {
-                    for (before, after) in incoming.iter().zip(&self.moved) {
-                        if let (None, Some(span)) = (before, after) {
-                            return Err(Diagnostic::new(
-                                "E116",
-                                *span,
-                                "a collection available before the loop must be restored before the next iteration",
-                            ));
-                        }
-                    }
+                    self.preserve_loop_owners(&incoming)?;
                 }
                 self.moved[..exit.len()].copy_from_slice(&exit);
                 Statement::While { condition, body }
+            }
+            Parsed::For {
+                name,
+                span,
+                start,
+                end,
+                body,
+            } => {
+                let start = self.expect(start, Type::Integer)?;
+                let end = self.expect(end, Type::Integer)?;
+                let incoming = self.moved.clone();
+                self.scopes.push(HashMap::new());
+                let local = self.declare(name, *span, Type::Integer, false)?;
+                self.loop_entries.push(incoming.clone());
+                let body = self.block(body)?;
+                self.loop_entries.pop();
+                self.scopes.pop();
+                if !body.returns {
+                    self.preserve_loop_owners(&incoming)?;
+                }
+                self.moved[..incoming.len()].copy_from_slice(&incoming);
+                Statement::For {
+                    local,
+                    start,
+                    end,
+                    body,
+                }
+            }
+            Parsed::Break(span) | Parsed::Continue(span) => {
+                let incoming = self.loop_entries.last().ok_or_else(|| {
+                    Diagnostic::new("E120", *span, "loop control is only allowed inside a loop")
+                })?;
+                self.preserve_loop_owners(incoming)?;
+                let statement = if matches!(source, Parsed::Break(_)) {
+                    Statement::Break
+                } else {
+                    Statement::Continue
+                };
+                return Ok((statement, true));
             }
             Parsed::Return(span, value) => {
                 let value = match (self.result, value) {
@@ -916,13 +963,17 @@ impl<'a> Checker<'a> {
         let mut arguments = Vec::with_capacity(values.len());
         for (value, parameter) in values.iter().zip(&definition.parameters) {
             if parameter.borrowed {
-                let syntax::Expr::Borrow(owner) = &value.kind else {
-                    return Err(Diagnostic::new(
-                        "E119",
-                        value.span,
-                        "use 'borrow name' for a borrowed parameter",
-                    )
-                    .related(parameter.span));
+                let owner = match &value.kind {
+                    syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => owner,
+                    _ => {
+                        return Err(Diagnostic::new(
+                            "E119",
+                            value.span,
+                            "a borrowed parameter requires an existing collection owner",
+                        )
+                        .related(parameter.span)
+                        .help("Pass the collection name or 'borrow name'; do not move it."));
+                    }
                 };
                 let local = self
                     .local(owner)

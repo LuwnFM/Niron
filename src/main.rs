@@ -23,7 +23,7 @@ const USAGE: &str = "Usage:
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
   niron format <file.niron|file.nrn> [--check]
-  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|borrow|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert]
+  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|borrow|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert|for|break|continue]
 ";
 
 enum Action {
@@ -591,7 +591,12 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     println!(
                         "A parameter 'name borrow Buffer' or 'name borrow IntList' exclusively borrows for one call."
                     );
-                    println!("Pass it as 'borrow name'; it cannot be moved, stored or returned.");
+                    println!("Pass the collection name or 'borrow name'; it cannot be moved, stored or returned.");
+                }
+                Some("for" | "break" | "continue") => {
+                    println!("for index from start to end: Integer bounds, end excluded.");
+                    println!("Bounds evaluate once. The index is immutable and local to the loop.");
+                    println!("break exits and continue advances the innermost loop.");
                 }
                 None if topic.is_none() => print!("Niron {}\n{USAGE}", env!("CARGO_PKG_VERSION")),
                 _ => return Err("unknown help topic".into()),

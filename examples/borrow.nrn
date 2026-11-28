@@ -7,6 +7,6 @@ fn transfer_value(bytes borrow Buffer, items borrow IntList)
 fn main
     var bytes = buffer()
     var items = int_list()
-    append(borrow bytes, 42)
-    transfer_value(borrow bytes, borrow items)
+    append(bytes, 42)
+    transfer_value(bytes, items)
     print(list_pop(items))

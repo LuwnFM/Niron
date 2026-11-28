@@ -14,6 +14,9 @@ pub(super) fn reserved(word: &str) -> bool {
             | "if"
             | "else"
             | "while"
+            | "for"
+            | "break"
+            | "continue"
             | "return"
             | "returns"
             | "true"
@@ -268,7 +271,31 @@ impl Parser<'_> {
             let body = self.block(indent + 4, header)?;
             return Ok(Statement::While { condition, body });
         }
-        let statement = if tokens.word("return") {
+        if tokens.word("for") {
+            let (name, span) = tokens.identifier()?;
+            if !tokens.word("from") {
+                return Err(tokens.expected("expected 'from' before the range start"));
+            }
+            let start = tokens.expression(1)?;
+            if !tokens.word("to") {
+                return Err(tokens.expected("expected 'to' before the exclusive range end"));
+            }
+            let end = tokens.expression(1)?;
+            tokens.finish()?;
+            let body = self.block(indent + 4, header)?;
+            return Ok(Statement::For {
+                name,
+                span,
+                start,
+                end,
+                body,
+            });
+        }
+        let statement = if tokens.word("break") {
+            Statement::Break(header)
+        } else if tokens.word("continue") {
+            Statement::Continue(header)
+        } else if tokens.word("return") {
             let value = tokens
                 .peek()
                 .is_some()

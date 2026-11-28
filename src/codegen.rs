@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use cranelift_codegen::ir::{
-    AbiParam, InstBuilder, Type as MachineType, Value,
+    AbiParam, Block as MachineBlock, InstBuilder, Type as MachineType, Value,
     condcodes::{FloatCC, IntCC},
     types::{F64, I8, I64},
 };
@@ -267,6 +267,7 @@ pub fn object(program: &Program, entry: usize, target: Target) -> BackendResult<
             functions: &ids,
             runtime: &runtime,
             strings: &mut strings,
+            loops: Vec::new(),
         };
         generator.block(body)?;
         if !body.returns {
@@ -286,6 +287,13 @@ fn define(module: &mut ObjectModule, id: FuncId, context: &mut Context) -> Backe
     Ok(())
 }
 
+struct LoopTargets {
+    next: MachineBlock,
+    exit: MachineBlock,
+    owners: usize,
+    continued: bool,
+}
+
 struct Generator<'a, 'ir> {
     builder: FunctionBuilder<'ir>,
     module: &'a mut ObjectModule,
@@ -294,6 +302,7 @@ struct Generator<'a, 'ir> {
     functions: &'a [FuncId],
     runtime: &'a [FuncId],
     strings: &'a mut HashMap<String, DataId>,
+    loops: Vec<LoopTargets>,
 }
 
 impl Generator<'_, '_> {
@@ -363,11 +372,73 @@ impl Generator<'_, '_> {
                         .ins()
                         .brif(condition, body_block, &[], exit, &[]);
                     self.builder.switch_to_block(body_block);
+                    self.loops.push(LoopTargets {
+                        next: header,
+                        exit,
+                        owners: self.active_owners.len(),
+                        continued: false,
+                    });
                     self.block(body)?;
+                    self.loops.pop();
                     if !body.returns {
                         self.builder.ins().jump(header, &[]);
                     }
                     self.builder.switch_to_block(exit);
+                }
+                Statement::For {
+                    local,
+                    start,
+                    end,
+                    body,
+                } => {
+                    let start = self.value(start)?;
+                    let end = self.value(end)?;
+                    let counter = self.variables[*local];
+                    self.builder.def_var(counter, start);
+                    let header = self.builder.create_block();
+                    let body_block = self.builder.create_block();
+                    let step = self.builder.create_block();
+                    let exit = self.builder.create_block();
+                    self.builder.ins().jump(header, &[]);
+                    self.builder.switch_to_block(header);
+                    let index = self.builder.use_var(counter);
+                    let condition = self.builder.ins().icmp(IntCC::SignedLessThan, index, end);
+                    self.builder
+                        .ins()
+                        .brif(condition, body_block, &[], exit, &[]);
+                    self.builder.switch_to_block(body_block);
+                    self.loops.push(LoopTargets {
+                        next: step,
+                        exit,
+                        owners: self.active_owners.len(),
+                        continued: false,
+                    });
+                    self.block(body)?;
+                    let targets = self.loops.pop().expect("a range has loop targets");
+                    if !body.returns {
+                        self.builder.ins().jump(step, &[]);
+                    }
+                    if !body.returns || targets.continued {
+                        self.builder.switch_to_block(step);
+                        let index = self.builder.use_var(counter);
+                        // The immutable counter is strictly below end, so increment cannot overflow.
+                        let next = self.builder.ins().iadd_imm(index, 1);
+                        self.builder.def_var(counter, next);
+                        self.builder.ins().jump(header, &[]);
+                    }
+                    self.builder.switch_to_block(exit);
+                }
+                Statement::Break | Statement::Continue => {
+                    let targets = self.loops.last_mut().expect("loop control was checked");
+                    let target = if matches!(statement, Statement::Continue) {
+                        targets.continued = true;
+                        targets.next
+                    } else {
+                        targets.exit
+                    };
+                    let owners = targets.owners;
+                    self.drop_owners(owners);
+                    self.builder.ins().jump(target, &[]);
                 }
                 Statement::Return(value) => {
                     if let Some(value) = value {

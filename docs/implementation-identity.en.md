@@ -49,7 +49,7 @@ Human-friendly: readable code and predictable syntax. AI-friendly: stable struct
 
 | Milestone | Main deliverable |
 | --- | --- |
-| 0.2.3 | Core hardening, collections, diagnostics |
+| 0.2.3 | Core hardening, signature-driven borrowing, integer ranges and loop control |
 | 0.3.0 | Resources, typed errors, memory safety |
 | 0.4.0 | Expanded FFI, library integration |
 | 0.5.0 | Standard library and practical file/audio/bot applications |

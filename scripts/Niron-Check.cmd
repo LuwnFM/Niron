@@ -201,14 +201,14 @@ try {
         (-join ([char[]](0x43c, 0x438, 0x440))) + [char]::ConvertFromUtf32(0x1f33f) + '!!!'
     $null = Invoke-Checked run-core $compiler @('run', $core) -Stdout "$greeting`n15`n27`n42`n0.75`n"
     $coreTests = Join-Path $examples 'core-tests.nrn'
-    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`nPASS scoped_borrowing`n6 passed, 0 failed`n"
+    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`nPASS scoped_borrowing`nPASS implicit_borrowing`nPASS range_loops`n8 passed, 0 failed`n"
     $null = Invoke-Checked run-core-tests $compiler @('test', $coreTests) -Stdout $expectedTests
     $baseline = Invoke-Checked behavior-baseline $compiler @('test', $coreTests, '--json')
     if ($baseline) {
         $compared = Invoke-Checked behavior-compare $compiler @('test', $coreTests, '--against', $baseline, '--json')
         if ($compared) {
             $comparison = ([IO.File]::ReadAllText($compared, $utf8) | ConvertFrom-Json).comparison
-            if (-not $comparison.ok -or @($comparison.cases).Count -ne 6 -or
+            if (-not $comparison.ok -or @($comparison.cases).Count -ne 8 -or
                 @($comparison.cases | Where-Object { $_.status -cne 'unchanged' }).Count -ne 0) {
                 throw 'unexpected behavior comparison result'
             }

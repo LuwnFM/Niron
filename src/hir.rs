@@ -34,6 +34,7 @@ pub enum FunctionBody {
 
 pub struct Block {
     pub statements: Vec<Statement>,
+    // True when control cannot fall through (return or loop transfer).
     pub returns: bool,
 }
 
@@ -51,6 +52,14 @@ pub enum Statement {
         condition: Expression,
         body: Block,
     },
+    For {
+        local: LocalId,
+        start: Expression,
+        end: Expression,
+        body: Block,
+    },
+    Break,
+    Continue,
     Return(Option<Expression>),
 }
 

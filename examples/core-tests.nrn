@@ -44,3 +44,41 @@ test scoped_borrowing
     assert(list_pop(items) == 42)
     add_byte(borrow bytes, 7)
     assert(buffer_pop(bytes) == 7)
+
+test implicit_borrowing
+    var bytes = buffer()
+    var items = int_list()
+    nested_borrow(bytes, items)
+    assert(list_pop(items) == 42)
+    add_byte(bytes, 9)
+    assert(buffer_pop(bytes) == 9)
+
+test range_loops
+    var sum = 0
+    var end = 7
+    for i from 0 to end
+        let text = "temporary" + " text"
+        var bytes = buffer()
+        buffer_push(bytes, i)
+        end = 0
+        if i == 2
+            continue
+        if i == 5
+            break
+        sum = sum + buffer_pop(bytes)
+    assert(sum == 8)
+    for i from 4 to 1
+        assert(false)
+    for i from 9223372036854775806 to 9223372036854775807
+        assert(i == 9223372036854775806)
+    var count = 0
+    while count < 10
+        count = count + 1
+        for j from 0 to 4
+            if j == 1
+                break
+        if count == 2
+            continue
+        if count == 4
+            break
+    assert(count == 4)
