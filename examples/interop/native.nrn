@@ -1,0 +1,4 @@
+extern function sample_add(left Integer, right Integer) returns Integer
+
+fn main
+    print(sample_add(19, 23))

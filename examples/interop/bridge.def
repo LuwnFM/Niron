@@ -1,0 +1,5 @@
+LIBRARY niron_demo_bridge.dll
+EXPORTS
+    sample_add
+    sample_python
+    sample_java

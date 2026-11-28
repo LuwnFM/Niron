@@ -1,0 +1,42 @@
+# Two stacks implement a two-way tape. 2 represents a blank.
+# A finite-state machine increments the binary input 111 to 1000.
+fn main
+    var left = buffer()
+    var right = buffer()
+    buffer_push(right, 1)
+    buffer_push(right, 1)
+    var cell = 1
+    var state = 0
+
+    while state != 2
+        if state == 0
+            if cell == 2
+                state = 1
+                buffer_push(right, cell)
+                if buffer_empty(left)
+                    cell = 2
+                else
+                    cell = buffer_pop(left)
+            else
+                buffer_push(left, cell)
+                if buffer_empty(right)
+                    cell = 2
+                else
+                    cell = buffer_pop(right)
+        else
+            if cell == 1
+                cell = 0
+                buffer_push(right, cell)
+                if buffer_empty(left)
+                    cell = 2
+                else
+                    cell = buffer_pop(left)
+            else
+                cell = 1
+                state = 2
+
+    print(cell)
+    while buffer_empty(right) == false
+        let digit = buffer_pop(right)
+        if digit != 2
+            print(digit)

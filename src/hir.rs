@@ -1,0 +1,108 @@
+//! Typed high-level IR. Local and function identifiers are resolved before code generation.
+
+use crate::syntax::{Operator, Type};
+
+pub type LocalId = usize;
+pub type FunctionId = usize;
+
+pub struct Program {
+    pub functions: Vec<Function>,
+    pub entry: Option<FunctionId>,
+    pub tests: Vec<(FunctionId, String, usize)>,
+}
+
+pub struct Function {
+    pub parameters: Vec<Type>,
+    pub result: Type,
+    pub locals: Vec<Type>,
+    pub body: FunctionBody,
+}
+
+pub enum FunctionBody {
+    Defined(Block),
+    External(String),
+}
+
+pub struct Block {
+    pub statements: Vec<Statement>,
+    pub returns: bool,
+}
+
+pub enum Statement {
+    Store(LocalId, Expression),
+    Own(LocalId, Expression),
+    Replace(LocalId, Expression),
+    Call(Expression),
+    If {
+        condition: Expression,
+        yes: Block,
+        no: Option<Block>,
+    },
+    While {
+        condition: Expression,
+        body: Block,
+    },
+    Return(Option<Expression>),
+}
+
+pub struct Expression {
+    pub ty: Type,
+    pub kind: Expr,
+}
+
+pub enum Expr {
+    Integer(i64),
+    Float(f64),
+    Boolean(bool),
+    FileStatus(FileStatus),
+    Text(String),
+    Local(LocalId),
+    NewBuffer,
+    Move(LocalId),
+    NewList,
+    List(ListOperation, LocalId, Vec<Expression>),
+    Length(LengthKind, Box<Expression>),
+    Borrow(LocalId),
+    Assert(Box<Expression>),
+    Call(FunctionId, Vec<Expression>),
+    Print(Box<Expression>),
+    BufferPush(LocalId, Box<Expression>),
+    BufferPop(LocalId),
+    BufferEmpty(LocalId),
+    File(FileOperation, Box<Expression>, LocalId),
+    Negate(Box<Expression>),
+    Binary(Operator, Box<Expression>, Box<Expression>),
+}
+
+#[derive(Clone, Copy)]
+#[repr(u8)]
+// Numeric values match NironFileStatus in the runtime.
+pub enum FileStatus {
+    Ok = 0,
+    NotFound = 1,
+    PermissionDenied = 2,
+    InvalidPath = 3,
+    IoError = 4,
+}
+
+#[derive(Clone, Copy)]
+pub enum FileOperation {
+    Read,
+    Write,
+}
+
+#[derive(Clone, Copy)]
+pub enum ListOperation {
+    Push,
+    Pop,
+    Get,
+    Set,
+}
+
+#[derive(Clone, Copy)]
+pub enum LengthKind {
+    Text,
+    TextBytes,
+    Buffer,
+    IntList,
+}

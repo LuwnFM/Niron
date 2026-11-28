@@ -1,0 +1,8 @@
+# The sample function shares its name with the language.
+function Niron returns Text
+    return "Hello from Niron!"
+
+fn main
+    print(Niron())
+    let result = 6 * 7
+    prnt(result)

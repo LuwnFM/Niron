@@ -1,0 +1,9 @@
+Niron Programming Language
+Original Niron material: Copyright (c) 2026 LuwnFM, to the extent owned.
+
+This project contains or uses third-party components with separate licenses.
+The compiler uses Rust and Cranelift and other dependencies recorded in Cargo.lock.
+The portable Windows distribution bundles a linker, runtime object and import libraries.
+Refer to the distribution's licenses/ directory and THIRD-PARTY.md.
+This notice is informational and does not add conditions to any license.
+No mandatory advertising or endorsement is required in user applications.

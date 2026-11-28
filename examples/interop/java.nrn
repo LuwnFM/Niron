@@ -1,0 +1,4 @@
+extern function sample_java(value Integer) returns Integer
+
+fn main
+    print(sample_java(-17))

@@ -1,0 +1,31 @@
+# An owned byte stack can travel through several functions.
+fn filled(value Int) returns Buffer
+    var bytes = buffer()
+    buffer_push(bytes, value)
+    return move bytes
+
+fn byte_from(bytes Buffer) returns Int
+    return buffer_pop(bytes)
+
+fn relay(bytes Buffer, keep Bool) returns Buffer
+    if keep
+        return move bytes
+    return filled(byte_from(move bytes))
+
+fn exercise(transfer Bool) returns Int
+    var bytes = filled(21)
+    if transfer
+        var received = move bytes
+        print(byte_from(move received))
+    # The old allocation is released here only if the branch kept it.
+    bytes = filled(40)
+    var count = 0
+    while count < 2
+        bytes = relay(move bytes, count == 0)
+        buffer_push(bytes, buffer_pop(bytes) + 1)
+        count = count + 1
+    return byte_from(move bytes)
+
+fn main
+    print(exercise(false))
+    print(exercise(true))

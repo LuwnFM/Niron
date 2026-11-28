@@ -1,0 +1,23 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+    __acrt_iob_func
+    _errno
+    _fileno
+    _setmode
+    __stdio_common_vsprintf
+    _wfopen
+    calloc
+    exit
+    fclose
+    ferror
+    fflush
+    fputc
+    fread
+    free
+    fwrite
+    malloc
+    memchr
+    memcmp
+    memcpy
+    realloc
+    strlen

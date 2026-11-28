@@ -1,0 +1,865 @@
+use std::collections::HashMap;
+
+use crate::diagnostic::{Diagnostic, Span};
+use crate::hir::{
+    Block, Expr, Expression, FileOperation, FileStatus, Function, FunctionBody, FunctionId,
+    LengthKind, ListOperation, LocalId, Program, Statement,
+};
+use crate::source::Imports;
+use crate::syntax::{self, Operator, Type};
+
+#[derive(Clone, Copy)]
+struct Local {
+    id: LocalId,
+    ty: Type,
+    mutable: bool,
+    declaration: Span,
+}
+
+struct Checker<'a> {
+    symbols: &'a Symbols<'a>,
+    file: usize,
+    result: Type,
+    scopes: Vec<HashMap<&'a str, Local>>,
+    locals: Vec<Type>,
+    // None means available. A span records a move on at least one reaching path.
+    moved: Vec<Option<Span>>,
+}
+
+fn builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "print"
+            | "prnt"
+            | "buffer"
+            | "buffer_push"
+            | "buffer_pop"
+            | "buffer_empty"
+            | "file_read"
+            | "file_write"
+            | "int_list"
+            | "list_push"
+            | "list_pop"
+            | "list_get"
+            | "list_set"
+            | "length"
+            | "len"
+            | "text_bytes"
+            | "assert"
+    )
+}
+
+struct Symbols<'a> {
+    definitions: &'a [&'a syntax::Function],
+    declarations: Vec<HashMap<&'a str, FunctionId>>,
+    imports: &'a [Imports],
+    explicit_count: usize,
+}
+
+impl Symbols<'_> {
+    fn scope(&self, file: usize) -> usize {
+        if file < self.explicit_count { 0 } else { file }
+    }
+
+    fn resolve(&self, file: usize, name: &str) -> Option<FunctionId> {
+        self.declarations[self.scope(file)].get(name).copied()
+    }
+
+    fn resolve_member(
+        &self,
+        file: usize,
+        alias: &str,
+        name: &str,
+        span: Span,
+    ) -> Result<FunctionId, Diagnostic> {
+        let &(target, import_span) = self.imports[file].get(alias).ok_or_else(|| {
+            Diagnostic::new("E102", span, format!("unknown module alias '{alias}'"))
+        })?;
+        let id = self
+            .resolve(target, name)
+            .filter(|&id| self.definitions[id].span.file == target)
+            .ok_or_else(|| unknown(span, &format!("{alias}.{name}")).related(import_span))?;
+        let definition = self.definitions[id];
+        if !definition.public {
+            return Err(Diagnostic::new(
+                "E115",
+                span,
+                format!("function '{alias}.{name}' is private"),
+            )
+            .related(definition.span));
+        }
+        Ok(id)
+    }
+}
+
+pub fn check(
+    functions: &[&syntax::Function],
+    imports: &[Imports],
+    explicit_count: usize,
+    testing: bool,
+) -> Result<Program, Diagnostic> {
+    let mut symbols = Symbols {
+        definitions: functions,
+        declarations: vec![HashMap::new(); imports.len()],
+        imports,
+        explicit_count,
+    };
+    let mut external_symbols = HashMap::new();
+    for (id, function) in functions.iter().enumerate() {
+        if builtin(&function.name) {
+            return Err(Diagnostic::new(
+                "E100",
+                function.span,
+                format!(
+                    "'{}' is reserved for the built-in function '{}'",
+                    function.name,
+                    if function.name == "prnt" {
+                        "print"
+                    } else {
+                        &function.name
+                    }
+                ),
+            ));
+        }
+        let scope = symbols.scope(function.span.file);
+        if let Some(previous) = symbols.declarations[scope].insert(function.name.as_str(), id) {
+            return Err(Diagnostic::new(
+                "E100",
+                function.span,
+                format!("function '{}' is already declared", function.name),
+            )
+            .related(functions[previous].span));
+        }
+        if function.body.is_none()
+            && let Some(previous) = external_symbols.insert(function.name.as_str(), function.span)
+        {
+            return Err(Diagnostic::new(
+                "E100",
+                function.span,
+                format!("external symbol '{}' is already declared", function.name),
+            )
+            .related(previous));
+        }
+    }
+    let entry = symbols.resolve(0, "main").filter(|&id| !functions[id].test);
+    let fallback = functions.first().map_or(
+        Span {
+            file: 0,
+            line: 1,
+            column: 1,
+            end_column: 1,
+        },
+        |function| function.span,
+    );
+    if !testing && entry.is_none() {
+        return Err(
+            Diagnostic::new("E101", fallback, "missing entry point 'main'")
+                .help("Declare a zero-parameter 'function main' without a return type."),
+        );
+    }
+    if let Some(id) = entry {
+        let main = functions[id];
+        if main.body.is_none() || !main.parameters.is_empty() || main.result != Type::Void {
+            return Err(Diagnostic::new(
+                "E101",
+                main.span,
+                "'main' must have a body, take no parameters and return no value",
+            ));
+        }
+    }
+
+    let mut tests = Vec::new();
+    for (id, function) in functions
+        .iter()
+        .enumerate()
+        .filter(|(_, function)| function.test)
+    {
+        if !function.parameters.is_empty() || function.result != Type::Void {
+            return Err(Diagnostic::new(
+                "E118",
+                function.span,
+                "a test takes no parameters and returns no value",
+            ));
+        }
+        tests.push((id, function.name.clone(), function.span.file));
+    }
+    if testing && tests.is_empty() {
+        return Err(Diagnostic::new("E118", fallback, "no tests declared"));
+    }
+
+    let checked = functions
+        .iter()
+        .map(|function| {
+            Checker {
+                symbols: &symbols,
+                file: function.span.file,
+                result: function.result,
+                scopes: vec![HashMap::new()],
+                locals: Vec::new(),
+                moved: Vec::new(),
+            }
+            .function(function)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Program {
+        functions: checked,
+        entry,
+        tests,
+    })
+}
+
+impl<'a> Checker<'a> {
+    fn function(mut self, function: &'a syntax::Function) -> Result<Function, Diagnostic> {
+        let mut parameters = Vec::new();
+        for parameter in &function.parameters {
+            self.declare(&parameter.name, parameter.span, parameter.ty, false)?;
+            parameters.push(parameter.ty);
+        }
+        let Some(statements) = &function.body else {
+            if function.name.starts_with("niron_") {
+                return Err(Diagnostic::new(
+                    "E110",
+                    function.span,
+                    "external symbol names cannot use the reserved 'niron_' prefix",
+                ));
+            }
+            if parameters.iter().any(|ty| *ty != Type::Integer)
+                || !matches!(self.result, Type::Integer | Type::Void)
+            {
+                return Err(Diagnostic::new(
+                    "E110",
+                    function.span,
+                    "external functions support Integer parameters and Integer or no result",
+                ));
+            }
+            return Ok(Function {
+                parameters,
+                result: self.result,
+                locals: Vec::new(),
+                body: FunctionBody::External(function.name.clone()),
+            });
+        };
+        let body = self.block(statements)?;
+        if self.result != Type::Void && !body.returns {
+            return Err(Diagnostic::new(
+                "E109",
+                function.span,
+                format!(
+                    "'{}' must return {} on every path",
+                    function.name,
+                    self.result.name()
+                ),
+            )
+            .help("Add a return after the conditional or return from both branches."));
+        }
+        Ok(Function {
+            parameters,
+            result: self.result,
+            locals: self.locals,
+            body: FunctionBody::Defined(body),
+        })
+    }
+
+    fn declare(
+        &mut self,
+        name: &'a str,
+        span: Span,
+        ty: Type,
+        mutable: bool,
+    ) -> Result<LocalId, Diagnostic> {
+        let scope = self.scopes.last_mut().expect("a function has a scope");
+        if let Some(previous) = scope.get(name) {
+            return Err(Diagnostic::new(
+                "E100",
+                span,
+                format!("'{name}' is already declared in this block"),
+            )
+            .related(previous.declaration));
+        }
+        let id = self.locals.len();
+        self.locals.push(ty);
+        self.moved.push(None);
+        scope.insert(
+            name,
+            Local {
+                id,
+                ty,
+                mutable,
+                declaration: span,
+            },
+        );
+        Ok(id)
+    }
+
+    fn local(&self, name: &str) -> Option<Local> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).copied())
+    }
+
+    fn nested(&mut self, statements: &'a [syntax::Statement]) -> Result<Block, Diagnostic> {
+        self.scopes.push(HashMap::new());
+        let block = self.block(statements);
+        self.scopes.pop();
+        block
+    }
+
+    fn block(&mut self, source: &'a [syntax::Statement]) -> Result<Block, Diagnostic> {
+        let mut statements = Vec::new();
+        let mut returns = false;
+        for statement in source {
+            let (statement, exits) = self.statement(statement)?;
+            if !returns {
+                statements.push(statement);
+                returns = exits;
+            }
+        }
+        Ok(Block {
+            statements,
+            returns,
+        })
+    }
+
+    fn statement(
+        &mut self,
+        source: &'a syntax::Statement,
+    ) -> Result<(Statement, bool), Diagnostic> {
+        use syntax::Statement as Parsed;
+        let statement = match source {
+            Parsed::Bind {
+                name,
+                span,
+                mutable,
+                value,
+            } => {
+                let checked = self.value(value)?;
+                if checked.ty.unique() && !mutable {
+                    return Err(buffer_error(
+                        *span,
+                        "use 'var' to declare a collection owner",
+                    ));
+                }
+                let local = self.declare(name, *span, checked.ty, *mutable)?;
+                if checked.ty.needs_drop() {
+                    Statement::Own(local, checked)
+                } else {
+                    Statement::Store(local, checked)
+                }
+            }
+            Parsed::Assign { name, span, value } => {
+                let local = self.local(name).ok_or_else(|| unknown(*span, name))?;
+                if !local.mutable {
+                    return Err(
+                        Diagnostic::new("E105", *span, format!("'{name}' is immutable"))
+                            .related(local.declaration),
+                    );
+                }
+                let value = self.expect(value, local.ty)?;
+                if local.ty.needs_drop() {
+                    self.moved[local.id] = None;
+                    Statement::Replace(local.id, value)
+                } else {
+                    Statement::Store(local.id, value)
+                }
+            }
+            Parsed::Call(call) => {
+                let checked = self.expression(call)?;
+                if checked.ty.unique() {
+                    return Err(buffer_error(
+                        call.span,
+                        "a returned collection needs an owner",
+                    ));
+                }
+                if checked.ty == Type::FileStatus {
+                    return Err(Diagnostic::new(
+                        "E117",
+                        call.span,
+                        "handle the returned FileStatus",
+                    )
+                    .help("Bind the result, compare it with FileStatus.ok, or return it."));
+                }
+                Statement::Call(checked)
+            }
+            Parsed::If { condition, yes, no } => {
+                let condition = self.expect(condition, Type::Boolean)?;
+                let incoming = self.moved.clone();
+                let yes = self.nested(yes)?;
+                let yes_state = self.moved[..incoming.len()].to_vec();
+                self.moved[..incoming.len()].copy_from_slice(&incoming);
+                let no = no.as_ref().map(|block| self.nested(block)).transpose()?;
+                let no_returns = no.as_ref().is_some_and(|block| block.returns);
+                // Only fallthrough branches can affect availability after the join.
+                for (state, yes_state) in self.moved.iter_mut().zip(yes_state) {
+                    if !yes.returns {
+                        *state = if no_returns {
+                            yes_state
+                        } else {
+                            state.or(yes_state)
+                        };
+                    }
+                }
+                let returns = yes.returns && no_returns;
+                return Ok((Statement::If { condition, yes, no }, returns));
+            }
+            Parsed::While { condition, body } => {
+                let incoming = self.moved.clone();
+                let condition = self.expect(condition, Type::Boolean)?;
+                let exit = self.moved[..incoming.len()].to_vec();
+                let body = self.nested(body)?;
+                // A back edge must preserve the availability assumed by the next test.
+                if !body.returns {
+                    for (before, after) in incoming.iter().zip(&self.moved) {
+                        if let (None, Some(span)) = (before, after) {
+                            return Err(Diagnostic::new(
+                                "E116",
+                                *span,
+                                "a collection available before the loop must be restored before the next iteration",
+                            ));
+                        }
+                    }
+                }
+                self.moved[..exit.len()].copy_from_slice(&exit);
+                Statement::While { condition, body }
+            }
+            Parsed::Return(span, value) => {
+                let value = match (self.result, value) {
+                    (Type::Void, None) => None,
+                    (Type::Void, Some(value)) => {
+                        return Err(Diagnostic::new(
+                            "E106",
+                            value.span,
+                            "this function returns no value",
+                        ));
+                    }
+                    (ty, Some(value)) => Some(self.expect(value, ty)?),
+                    (ty, None) => {
+                        return Err(Diagnostic::new(
+                            "E106",
+                            *span,
+                            format!("expected a return value of type {}", ty.name()),
+                        ));
+                    }
+                };
+                return Ok((Statement::Return(value), true));
+            }
+        };
+        Ok((statement, false))
+    }
+
+    fn expect(&mut self, source: &syntax::Expression, ty: Type) -> Result<Expression, Diagnostic> {
+        let value = self.value(source)?;
+        if value.ty != ty {
+            return Err(Diagnostic::new(
+                "E103",
+                source.span,
+                format!("expected {}, found {}", ty.name(), value.ty.name()),
+            ));
+        }
+        Ok(value)
+    }
+
+    fn value(&mut self, source: &syntax::Expression) -> Result<Expression, Diagnostic> {
+        let expression = self.expression(source)?;
+        if expression.ty == Type::Void {
+            return Err(Diagnostic::new(
+                "E103",
+                source.span,
+                "expected a value, found a call that returns no value",
+            ));
+        }
+        Ok(expression)
+    }
+
+    fn expression(&mut self, source: &syntax::Expression) -> Result<Expression, Diagnostic> {
+        use syntax::Expr as Parsed;
+        let (ty, kind) = match &source.kind {
+            Parsed::Integer(value) => (Type::Integer, Expr::Integer(*value)),
+            Parsed::Float(value) => (Type::Float64, Expr::Float(*value)),
+            Parsed::Boolean(value) => (Type::Boolean, Expr::Boolean(*value)),
+            Parsed::Text(value) => (Type::Text, Expr::Text(value.clone())),
+            Parsed::Name(name) => {
+                let local = self.local(name).ok_or_else(|| unknown(source.span, name))?;
+                if local.ty.unique() {
+                    self.require_live(local, name, source.span)?;
+                    return Err(buffer_error(
+                        source.span,
+                        "a unique owner cannot be copied; write 'move name' to transfer it",
+                    ));
+                }
+                (local.ty, Expr::Local(local.id))
+            }
+            Parsed::Move(name) => {
+                let local = self.local(name).ok_or_else(|| unknown(source.span, name))?;
+                if !local.ty.unique() {
+                    return Err(buffer_error(
+                        source.span,
+                        "'move' requires a Buffer or IntList owner",
+                    ));
+                }
+                self.require_live(local, name, source.span)?;
+                self.moved[local.id] = Some(source.span);
+                (local.ty, Expr::Move(local.id))
+            }
+            Parsed::Call(name, values) => return self.call(name, values, source.span),
+            Parsed::QualifiedValue(namespace, name) => {
+                let status = match (namespace.as_str(), name.as_str()) {
+                    ("FileStatus", "ok") => FileStatus::Ok,
+                    ("FileStatus", "not_found") => FileStatus::NotFound,
+                    ("FileStatus", "permission_denied") => FileStatus::PermissionDenied,
+                    ("FileStatus", "invalid_path") => FileStatus::InvalidPath,
+                    ("FileStatus", "io_error") => FileStatus::IoError,
+                    _ => return Err(unknown(source.span, &format!("{namespace}.{name}"))),
+                };
+                (Type::FileStatus, Expr::FileStatus(status))
+            }
+            Parsed::QualifiedCall(alias, name, values) => {
+                let id = self
+                    .symbols
+                    .resolve_member(self.file, alias, name, source.span)?;
+                return self.call_function(id, &format!("{alias}.{name}"), values, source.span);
+            }
+            Parsed::Negate(value) => {
+                let operand = self.value(value)?;
+                if !matches!(operand.ty, Type::Integer | Type::Float64) {
+                    return Err(Diagnostic::new(
+                        "E103",
+                        value.span,
+                        "negation requires Integer or Float64",
+                    ));
+                }
+                (operand.ty, Expr::Negate(Box::new(operand)))
+            }
+            Parsed::Binary(operator, left, right) => {
+                let lhs = self.value(left)?;
+                let comparison = matches!(
+                    operator,
+                    Operator::Eq
+                        | Operator::Ne
+                        | Operator::Lt
+                        | Operator::Le
+                        | Operator::Gt
+                        | Operator::Ge
+                );
+                let valid = match (lhs.ty, operator) {
+                    (Type::Integer, _) => true,
+                    (Type::Float64, Operator::Rem) => false,
+                    (Type::Float64, _) => true,
+                    (Type::Text, Operator::Add | Operator::Eq | Operator::Ne) => true,
+                    (Type::Boolean | Type::FileStatus, Operator::Eq | Operator::Ne) => true,
+                    _ => false,
+                };
+                if !valid {
+                    if lhs.ty.unique() {
+                        return Err(buffer_error(
+                            left.span,
+                            "unique collections do not support operators",
+                        ));
+                    }
+                    return Err(Diagnostic::new(
+                        "E103",
+                        left.span,
+                        format!("this operator does not accept {}", lhs.ty.name()),
+                    ));
+                }
+                let rhs = self.expect(right, lhs.ty)?;
+                let ty = if comparison { Type::Boolean } else { lhs.ty };
+                (ty, Expr::Binary(*operator, Box::new(lhs), Box::new(rhs)))
+            }
+        };
+        Ok(Expression { ty, kind })
+    }
+
+    fn buffer_owner(&self, name: &str, span: Span) -> Result<Local, Diagnostic> {
+        let local = self.local(name).ok_or_else(|| unknown(span, name))?;
+        if local.ty != Type::Buffer {
+            return Err(buffer_error(span, "expected a local Buffer owner"));
+        }
+        self.require_live(local, name, span)?;
+        Ok(local)
+    }
+
+    fn require_live(&self, local: Local, name: &str, span: Span) -> Result<(), Diagnostic> {
+        if let Some(moved) = self.moved[local.id] {
+            return Err(Diagnostic::new(
+                "E116",
+                span,
+                format!(
+                    "{} '{name}' is unavailable on at least one path",
+                    local.ty.name()
+                ),
+            )
+            .related(moved));
+        }
+        Ok(())
+    }
+
+    fn buffer_call(
+        &mut self,
+        name: &str,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        let arity = if name == "buffer_push" { 2 } else { 1 };
+        if values.len() != arity {
+            return Err(Diagnostic::new(
+                "E104",
+                span,
+                format!("'{name}' expects {arity} arguments, found {}", values.len()),
+            ));
+        }
+        let source = &values[0];
+        let syntax::Expr::Name(owner) = &source.kind else {
+            return Err(buffer_error(source.span, "expected a local buffer name"));
+        };
+        let local = self.buffer_owner(owner, source.span)?;
+        let (ty, kind) = match name {
+            "buffer_push" => {
+                let byte = self.expect(&values[1], Type::Integer)?;
+                self.require_live(local, owner, source.span)?;
+                (Type::Void, Expr::BufferPush(local.id, Box::new(byte)))
+            }
+            "buffer_pop" => (Type::Integer, Expr::BufferPop(local.id)),
+            "buffer_empty" => (Type::Boolean, Expr::BufferEmpty(local.id)),
+            _ => unreachable!("only buffer operations reach this method"),
+        };
+        Ok(Expression { ty, kind })
+    }
+
+    fn file_call(
+        &mut self,
+        name: &str,
+        operation: FileOperation,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        let [path, buffer] = values else {
+            return Err(Diagnostic::new(
+                "E104",
+                span,
+                format!("'{name}' expects 2 arguments, found {}", values.len()),
+            ));
+        };
+        let path = self.expect(path, Type::Text)?;
+        let syntax::Expr::Name(owner) = &buffer.kind else {
+            return Err(buffer_error(buffer.span, "expected a local Buffer owner"));
+        };
+        let local = self.buffer_owner(owner, buffer.span)?;
+        Ok(Expression {
+            ty: Type::FileStatus,
+            kind: Expr::File(operation, Box::new(path), local.id),
+        })
+    }
+
+    fn list_call(
+        &mut self,
+        name: &str,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        let (operation, arity, ty) = match name {
+            "list_push" => (ListOperation::Push, 2, Type::Void),
+            "list_pop" => (ListOperation::Pop, 1, Type::Integer),
+            "list_get" => (ListOperation::Get, 2, Type::Integer),
+            "list_set" => (ListOperation::Set, 3, Type::Void),
+            _ => unreachable!("only list operations reach this method"),
+        };
+        Self::arity(name, values, arity, span)?;
+        let syntax::Expr::Name(owner) = &values[0].kind else {
+            return Err(buffer_error(
+                values[0].span,
+                "expected a local IntList owner",
+            ));
+        };
+        let local = self
+            .local(owner)
+            .ok_or_else(|| unknown(values[0].span, owner))?;
+        if local.ty != Type::IntList {
+            return Err(buffer_error(
+                values[0].span,
+                "expected a local IntList owner",
+            ));
+        }
+        self.require_live(local, owner, values[0].span)?;
+        let arguments = values[1..]
+            .iter()
+            .map(|value| self.expect(value, Type::Integer))
+            .collect::<Result<_, _>>()?;
+        self.require_live(local, owner, values[0].span)?;
+        Ok(Expression {
+            ty,
+            kind: Expr::List(operation, local.id, arguments),
+        })
+    }
+
+    fn arity(
+        name: &str,
+        values: &[syntax::Expression],
+        expected: usize,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if values.len() != expected {
+            return Err(Diagnostic::new(
+                "E104",
+                span,
+                format!(
+                    "'{name}' expects {expected} arguments, found {}",
+                    values.len()
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    fn length(&mut self, name: &str, value: &syntax::Expression) -> Result<Expression, Diagnostic> {
+        let (kind, argument) = if name == "text_bytes" {
+            (LengthKind::TextBytes, self.expect(value, Type::Text)?)
+        } else if let syntax::Expr::Name(owner) = &value.kind
+            && let Some(local) = self.local(owner)
+            && local.ty.unique()
+        {
+            self.require_live(local, owner, value.span)?;
+            let kind = if local.ty == Type::Buffer {
+                LengthKind::Buffer
+            } else {
+                LengthKind::IntList
+            };
+            (
+                kind,
+                Expression {
+                    ty: local.ty,
+                    kind: Expr::Borrow(local.id),
+                },
+            )
+        } else {
+            (LengthKind::Text, self.expect(value, Type::Text)?)
+        };
+        Ok(Expression {
+            ty: Type::Integer,
+            kind: Expr::Length(kind, Box::new(argument)),
+        })
+    }
+
+    fn call(
+        &mut self,
+        name: &str,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        if let Some(local) = self.local(name) {
+            return Err(Diagnostic::new(
+                "E104",
+                span,
+                format!("local binding '{name}' is not callable"),
+            )
+            .related(local.declaration));
+        }
+        if name == "buffer" || name == "int_list" {
+            Self::arity(name, values, 0, span)?;
+            let (ty, kind) = if name == "buffer" {
+                (Type::Buffer, Expr::NewBuffer)
+            } else {
+                (Type::IntList, Expr::NewList)
+            };
+            return Ok(Expression { ty, kind });
+        }
+        if matches!(name, "list_push" | "list_pop" | "list_get" | "list_set") {
+            return self.list_call(name, values, span);
+        }
+        if matches!(name, "length" | "len" | "text_bytes") {
+            Self::arity(name, values, 1, span)?;
+            return self.length(name, &values[0]);
+        }
+        if name == "assert" {
+            Self::arity(name, values, 1, span)?;
+            let value = self.expect(&values[0], Type::Boolean)?;
+            return Ok(Expression {
+                ty: Type::Void,
+                kind: Expr::Assert(Box::new(value)),
+            });
+        }
+        if matches!(name, "buffer_push" | "buffer_pop" | "buffer_empty") {
+            return self.buffer_call(name, values, span);
+        }
+        if name == "file_read" {
+            return self.file_call(name, FileOperation::Read, values, span);
+        }
+        if name == "file_write" {
+            return self.file_call(name, FileOperation::Write, values, span);
+        }
+        if builtin(name) {
+            if values.len() != 1 {
+                return Err(Diagnostic::new(
+                    "E104",
+                    span,
+                    format!(
+                        "'{name}' calls 'print', which expects 1 argument, found {}",
+                        values.len()
+                    ),
+                ));
+            }
+            let value = self.value(&values[0])?;
+            if value.ty.unique() {
+                return Err(buffer_error(
+                    values[0].span,
+                    "a collection owner cannot be printed",
+                ));
+            }
+            return Ok(Expression {
+                ty: Type::Void,
+                kind: Expr::Print(Box::new(value)),
+            });
+        }
+        let id = self
+            .symbols
+            .resolve(self.file, name)
+            .ok_or_else(|| unknown(span, name))?;
+        self.call_function(id, name, values, span)
+    }
+
+    fn call_function(
+        &mut self,
+        id: FunctionId,
+        name: &str,
+        values: &[syntax::Expression],
+        span: Span,
+    ) -> Result<Expression, Diagnostic> {
+        let definition = self.symbols.definitions[id];
+        if definition.test {
+            return Err(
+                Diagnostic::new("E118", span, "tests are run with 'niron test'")
+                    .related(definition.span),
+            );
+        }
+        if values.len() != definition.parameters.len() {
+            return Err(Diagnostic::new(
+                "E104",
+                span,
+                format!(
+                    "'{name}' expects {} arguments, found {}",
+                    definition.parameters.len(),
+                    values.len()
+                ),
+            )
+            .related(definition.span));
+        }
+        let arguments = values
+            .iter()
+            .zip(&definition.parameters)
+            .map(|(value, parameter)| self.expect(value, parameter.ty))
+            .collect::<Result<_, _>>()?;
+        Ok(Expression {
+            ty: definition.result,
+            kind: Expr::Call(id, arguments),
+        })
+    }
+}
+
+fn unknown(span: Span, name: &str) -> Diagnostic {
+    Diagnostic::new("E102", span, format!("unknown name '{name}'"))
+}
+
+fn buffer_error(span: Span, message: &str) -> Diagnostic {
+    Diagnostic::new("E111", span, message)
+        .help("Access the collection through its operations or move the owner explicitly.")
+}

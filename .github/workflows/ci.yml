@@ -1,0 +1,303 @@
+name: Compiler checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check localized release documentation
+        if: runner.os == 'Linux'
+        run: python3 scripts/check-release.py
+      - name: Install Zig 0.15.2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'niron-zig.zip'
+          $version = 'zig-x86_64-windows-0.15.2'
+          Invoke-WebRequest "https://ziglang.org/download/0.15.2/$version.zip" -OutFile $archive
+          $sha256 = '3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha256) {
+            throw 'Zig archive checksum mismatch'
+          }
+          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP $version | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Check generated buffer cleanup with sanitizers
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '#!/bin/sh\nexec cc -fsanitize=address,undefined -fno-omit-frame-pointer "$@"\n' > "$tmp/cc"
+          chmod +x "$tmp/cc"
+          for example in buffers ownership core; do
+            CC="$tmp/cc" cargo run --locked -- build "examples/$example.nrn" -o "$tmp/$example"
+            ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$tmp/$example" > "$tmp/actual"
+            case "$example" in
+              buffers) printf '1025\n42\n' ;;
+              ownership) printf '42\n21\n42\n' ;;
+              core) printf 'Привет, мир🌿!!!\n15\n27\n42\n0.75\n' ;;
+            esac > "$tmp/expected"
+            diff -u "$tmp/expected" "$tmp/actual"
+          done
+          CC="$tmp/cc" cargo run --locked -- build examples/files.nrn -o "$tmp/files"
+          printf '\000\012\015\377' > "$tmp/niron-input.bin"
+          (cd "$tmp" && ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./files) > "$tmp/actual"
+          printf 'ok\n' > "$tmp/expected"
+          diff -u "$tmp/expected" "$tmp/actual"
+          cmp "$tmp/niron-input.bin" "$tmp/niron-output.bin"
+      - run: cargo run --locked -- format examples/hello.niron --check
+      - run: cargo run --locked -- format examples/control.nrn --check
+      - name: Build the Windows examples
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist
+          cargo run --locked -- build examples/hello.niron -o dist/hello.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo run --locked -- build examples/control.nrn -o dist/control.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $actual = .\dist\hello.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (($actual -join "`n") -cne "Hello from Niron!`n42") {
+            throw "Unexpected output: $actual"
+          }
+      - name: Upload Windows x64 examples
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: niron-examples-windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Windows'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify portable Windows DLL exports
+        if: runner.os == 'Windows'
+        run: python scripts/check-windows-imports.py
+      - name: Prepare portable Windows compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/Niron portable x64"
+          Compress-Archive -Path "$env:RUNNER_TEMP/Niron portable x64/*" -DestinationPath dist/Niron-Windows-x64.zip
+          $hash = (Get-FileHash dist/Niron-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Niron-Windows-x64.zip" | Set-Content -LiteralPath dist/SHA256SUMS.txt -Encoding ascii
+      - name: Verify the unpacked Windows package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $unpacked = Join-Path $env:RUNNER_TEMP 'Niron package test'
+          Expand-Archive -Path dist/Niron-Windows-x64.zip -DestinationPath $unpacked
+          & "$unpacked/Niron-Check.cmd" --ci
+          exit $LASTEXITCODE
+      - name: Verify per-user file association registration
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $unpacked = Join-Path $env:RUNNER_TEMP 'Niron package test'
+          $moved = Join-Path $env:RUNNER_TEMP 'Niron новый путь'
+          $script = Join-Path $unpacked 'Niron-Associate.cmd'
+          $classes = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes')
+          $foreign = $classes.CreateSubKey('.nrn')
+          $previous = $foreign.GetValue('')
+          $foreign.SetValue('', 'Niron.CI.Foreign')
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class NironIconCheck {
+            [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+            public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+          }
+          '@
+          function Assert-Registration($directory) {
+            $compiler = Join-Path $directory 'niron.exe'
+            foreach ($entry in @{
+              'DefaultIcon' = ('"{0}",0' -f $compiler)
+              'shell\open\command' = ('"{0}" launch -- "%1"' -f $compiler)
+            }.GetEnumerator()) {
+              $key = $classes.OpenSubKey("Niron.Source.1\$($entry.Key)")
+              if ($null -eq $key) { throw "Missing $($entry.Key)" }
+              try {
+                if ($key.GetValue('') -cne $entry.Value) { throw "Incorrect $($entry.Key)" }
+              } finally { $key.Dispose() }
+            }
+            foreach ($extension in @('.niron', '.nrn')) {
+              $key = $classes.OpenSubKey("$extension\OpenWithProgids")
+              if ($null -eq $key) { throw "Missing OpenWithProgids for $extension" }
+              try {
+                if ($key.GetValueNames() -notcontains 'Niron.Source.1') { throw "Missing $extension registration" }
+              } finally { $key.Dispose() }
+            }
+            if ($foreign.GetValue('') -cne 'Niron.CI.Foreign') { throw 'Foreign default was changed' }
+          }
+          try {
+            $exe = Join-Path $unpacked 'niron.exe'
+            if ([NironIconCheck]::ExtractIconEx($exe, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0) -ne 1) {
+              throw 'Expected one embedded icon group in niron.exe'
+            }
+            & $script --ci
+            if ($LASTEXITCODE -ne 0) { throw 'Registration failed' }
+            Assert-Registration $unpacked
+
+            Move-Item -LiteralPath $unpacked -Destination $moved
+            $script = Join-Path $moved 'Niron-Associate.cmd'
+            & $script --ci
+            if ($LASTEXITCODE -ne 0) { throw 'Registration after moving failed' }
+            Assert-Registration $moved
+          } finally {
+            & $script --remove --ci
+            $cleanup = $LASTEXITCODE
+            $remaining = $classes.OpenSubKey('Niron.Source.1')
+            $preserved = $foreign.GetValue('') -ceq 'Niron.CI.Foreign'
+            if ($null -eq $previous) { $foreign.DeleteValue('', $false) }
+            else { $foreign.SetValue('', $previous) }
+            $foreign.Dispose()
+            $classes.Dispose()
+            if (Test-Path -LiteralPath $moved) { Move-Item -LiteralPath $moved -Destination $unpacked }
+            if ($null -ne $remaining) {
+              $remaining.Dispose()
+              throw 'Registration was not removed'
+            }
+            if ($cleanup -ne 0 -or -not $preserved) { throw 'Registration cleanup failed' }
+          }
+      - name: Upload Windows x64 portable package
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Niron-Windows-x64
+          path: |
+            dist/Niron-Windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Upload portable package diagnostics
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Niron-Windows-check-logs
+          path: ${{ runner.temp }}/Niron package test/Niron-Check-*.zip
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish verified Windows release
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: niron-release-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-release.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: Niron-Windows-x64
+          path: release-assets
+      - name: Verify release ZIP and publish new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["package"]["version"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          case "$tag" in
+            v0.1.0|v0.1.1|v0.1.2|v0.1.3) echo "Historical release is retired."; exit 0 ;;
+          esac
+          cd release-assets
+          sha256sum --check SHA256SUMS.txt
+          python3 - "$version" <<'PY'
+          import sys
+          from zipfile import ZipFile
+          with ZipFile("Niron-Windows-x64.zip") as archive:
+              names = {name.replace(chr(92), "/") for name in archive.namelist()}
+              required = {
+                  "niron.exe", "Niron-Check.cmd", "Niron-Associate.cmd",
+                  "START-HERE.txt", "README.md", "examples/hello.niron",
+                  "examples/control.nrn", "examples/turing.niron", "examples/buffers.nrn",
+                  "examples/ownership.nrn", "examples/files.nrn",
+                  "examples/core.nrn", "examples/core-tests.nrn",
+                  f"docs/releases/{sys.argv[1]}.md",
+                  "docs/computability.en.md", "docs/computability.ru.md",
+                  "examples/interop/niron_demo_bridge.dll",
+                  "examples/interop/niron_demo_bridge.lib", "toolchain/rust-lld.exe",
+                  "toolchain/console.obj", "toolchain/kernel32.lib",
+                  "toolchain/ucrtbase.lib", "docs/language-core-plan.md",
+                  "LICENSE", "LICENSING.md", "COPYRIGHT", "NOTICE", "THIRD-PARTY.md",
+                  "README.ru.md", "CONTRIBUTING.ru.md", "docs/language-core-plan.en.md", "docs/design-growth.en.md",
+                  "runtime/LICENSE", "examples/LICENSE", "docs/LICENSE",
+                  "licenses/GPL-3.0-only.txt", "licenses/Apache-2.0.txt",
+                  "licenses/MIT.txt", "licenses/CC-BY-4.0.txt",
+              }
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"Invalid release layout: {sorted(missing)}")
+              bad = archive.testzip()
+              if bad:
+                  raise SystemExit(f"Invalid ZIP entry: {bad}")
+          PY
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; assets are not overwritten."
+            exit 0
+          fi
+          # Include the exact project sources and locked registry dependency sources.
+          # This is not a substitute for reviewing toolchain and third-party obligations.
+          source_dir="$RUNNER_TEMP/niron-source"
+          mkdir -p "$source_dir"
+          git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" | tar -xf - -C "$source_dir"
+          (
+            cd "$source_dir"
+            mkdir -p .cargo
+            cargo vendor --locked vendor > .cargo/config.toml
+            cargo metadata --locked --offline --format-version 1 >/dev/null
+            printf '%s\n' "$GITHUB_SHA" > SOURCE-COMMIT.txt
+            rustc -Vv > RUST-TOOLCHAIN.txt
+          )
+          tar -czf Niron-Source-with-dependencies.tar.gz -C "$source_dir" .
+          sha256sum Niron-Source-with-dependencies.tar.gz >> SHA256SUMS.txt
+          cat > notes.md <<EOF
+          ## Portable Windows x64 compiler
+
+          Download **Niron-Windows-x64.zip** from Assets (not Source code).
+          Extract once. Keep the compiler, scripts and toolchain together.
+          Run Niron-Associate.cmd to register .niron/.nrn, then Niron-Check.cmd to run diagnostics.
+
+          No Rust, Zig or Visual Studio installation is required to use the portable compiler.
+          Python and Java are optional for their respective interop tests.
+          SHA256SUMS.txt contains the package and source archive checksums.
+          Niron-Source-with-dependencies.tar.gz contains the corresponding project sources and vendored Cargo dependencies. See LICENSING.md and THIRD-PARTY.md for the component terms and source references.
+
+          Early language prototype; Windows x64 portable package. Linux and Windows CI passed before publication.
+          [Verified CI run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          printf '\n---\n\n' >> notes.md
+          cat "$GITHUB_WORKSPACE/docs/releases/$version.md" >> notes.md
+          gh release create "$tag" Niron-Windows-x64.zip Niron-Source-with-dependencies.tar.gz SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Niron $version — Windows x64" --notes-file notes.md --latest

@@ -1,0 +1,74 @@
+name: Niron website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/check-site*.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niron-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.pages-state.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate static content
+        run: python3 scripts/check-site.py site
+      - name: Check responsive layout
+        run: |
+          python3 -m venv "$RUNNER_TEMP/site-venv"
+          source "$RUNNER_TEMP/site-venv/bin/activate"
+          pip install playwright==1.51.0
+          playwright install --with-deps chromium
+          python scripts/check-site-browser.py site
+      - name: Prepare site
+        run: |
+          mkdir -p "$RUNNER_TEMP/public"
+          cp -a site/. "$RUNNER_TEMP/public/"
+          rm "$RUNNER_TEMP/public/README.md"
+      - name: Upload preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Niron-website
+          path: ${{ runner.temp }}/public
+          include-hidden-files: true
+      - name: Check Pages activation
+        id: pages-state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.has_pages')
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+          if [ "$enabled" != "true" ]; then
+            echo "::notice::Enable Settings > Pages > Source: GitHub Actions once, then rerun this workflow."
+          fi
+      - name: Upload Pages artifact
+        if: steps.pages-state.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

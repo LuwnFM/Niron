@@ -1,0 +1,39 @@
+version = 1
+
+# Component-level mapping of original project code; third-party notices take precedence.
+[[annotations]]
+path = ["src/**", "tests/**", "scripts/**", ".github/**", "build.rs", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".gitignore"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["runtime/*.c", "runtime/*.def"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["examples/*.niron", "examples/*.nrn", "examples/interop/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["README.md", "README.ru.md", "docs/language-core-plan.md", "docs/language-core-plan.en.md", "docs/references.en.md", "docs/repository-metadata.md", "docs/development-history.md", "docs/design-growth.md", "docs/design-growth.en.md", "docs/localization.md", "site/README.md", "docs/policies.ru.md", "docs/multifile.en.md", "docs/multifile.ru.md", "docs/computability.en.md", "docs/computability.ru.md", "docs/releases/*.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Website code and text; logos are excluded from the blanket grant.
+[[annotations]]
+path = ["site/assets/style.css", "site/sitemap.xml", "site/.nojekyll"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = ["site/index.html", "site/ru/index.html", "site/404.html"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 LuwnFM (original material only)"
+SPDX-License-Identifier = "GPL-3.0-only AND CC-BY-4.0"

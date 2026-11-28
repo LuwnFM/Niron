@@ -1,0 +1,11 @@
+# Run in a scratch directory containing niron-input.bin.
+# An existing niron-output.bin in that directory will be replaced.
+fn copy returns FileStatus
+    var bytes = buffer()
+    let read = file_read("niron-input.bin", bytes)
+    if read != FileStatus.ok
+        return read
+    return file_write("niron-output.bin", bytes)
+
+fn main
+    print(copy())

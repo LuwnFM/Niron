@@ -1,0 +1,643 @@
+use std::collections::HashMap;
+use std::str::FromStr;
+
+use cranelift_codegen::ir::{
+    AbiParam, InstBuilder, Type as MachineType, Value,
+    condcodes::{FloatCC, IntCC},
+    types::{F64, I8, I64},
+};
+use cranelift_codegen::{Context, isa, settings};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
+use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
+use cranelift_object::{ObjectBuilder, ObjectModule};
+use target_lexicon::Triple;
+
+use crate::hir::{
+    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Program,
+    Statement,
+};
+use crate::syntax::{Operator, Type};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Windows,
+    Linux,
+}
+
+impl Target {
+    pub fn host() -> Result<Self, String> {
+        match (std::env::consts::ARCH, std::env::consts::OS) {
+            ("x86_64", "windows") => Ok(Self::Windows),
+            ("x86_64", "linux") => Ok(Self::Linux),
+            _ => Err("the host target is unsupported; choose --target explicitly".into()),
+        }
+    }
+
+    pub fn executable(self) -> &'static str {
+        match self {
+            Self::Windows => "exe",
+            Self::Linux => "out",
+        }
+    }
+
+    fn triple(self) -> &'static str {
+        match self {
+            Self::Windows => "x86_64-pc-windows-gnu",
+            Self::Linux => "x86_64-unknown-linux-gnu",
+        }
+    }
+}
+
+type BackendResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn value_type(ty: Type, pointer: MachineType) -> MachineType {
+    match ty {
+        Type::Integer => I64,
+        Type::Float64 => F64,
+        Type::Boolean | Type::FileStatus => I8,
+        Type::Text | Type::Buffer | Type::IntList => pointer,
+        Type::Void => unreachable!("void has no value representation"),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Runtime {
+    PrintInteger,
+    PrintBoolean,
+    PrintText,
+    TextEquals,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Neg,
+    BufferNew,
+    BufferPush,
+    BufferPop,
+    BufferEmpty,
+    BufferDrop,
+    FileRead,
+    FileWrite,
+    PrintFileStatus,
+    FloatPrint,
+    TextRetain,
+    TextDrop,
+    TextConcat,
+    TextLength,
+    TextBytes,
+    BufferLength,
+    ListNew,
+    ListPush,
+    ListPop,
+    ListGet,
+    ListSet,
+    ListLength,
+    ListDrop,
+    Assert,
+}
+
+impl Runtime {
+    const ALL: [Self; 33] = [
+        Self::PrintInteger,
+        Self::PrintBoolean,
+        Self::PrintText,
+        Self::TextEquals,
+        Self::Add,
+        Self::Sub,
+        Self::Mul,
+        Self::Div,
+        Self::Rem,
+        Self::Neg,
+        Self::BufferNew,
+        Self::BufferPush,
+        Self::BufferPop,
+        Self::BufferEmpty,
+        Self::BufferDrop,
+        Self::FileRead,
+        Self::FileWrite,
+        Self::PrintFileStatus,
+        Self::FloatPrint,
+        Self::TextRetain,
+        Self::TextDrop,
+        Self::TextConcat,
+        Self::TextLength,
+        Self::TextBytes,
+        Self::BufferLength,
+        Self::ListNew,
+        Self::ListPush,
+        Self::ListPop,
+        Self::ListGet,
+        Self::ListSet,
+        Self::ListLength,
+        Self::ListDrop,
+        Self::Assert,
+    ];
+
+    fn declaration(self) -> (&'static str, &'static [Type], Type) {
+        use Type::{Buffer, Float64, IntList, Integer, Text, Void};
+
+        // The C runtime exchanges Boolean values as int64_t.
+        match self {
+            Self::PrintInteger => ("niron_print_integer", &[Integer], Void),
+            Self::PrintBoolean => ("niron_print_boolean", &[Integer], Void),
+            Self::PrintText => ("niron_print_text", &[Text], Void),
+            Self::TextEquals => ("niron_text_equals", &[Text, Text], Integer),
+            Self::Add => ("niron_add", &[Integer, Integer], Integer),
+            Self::Sub => ("niron_sub", &[Integer, Integer], Integer),
+            Self::Mul => ("niron_mul", &[Integer, Integer], Integer),
+            Self::Div => ("niron_div", &[Integer, Integer], Integer),
+            Self::Rem => ("niron_rem", &[Integer, Integer], Integer),
+            Self::Neg => ("niron_neg", &[Integer], Integer),
+            Self::BufferNew => ("niron_buffer_new", &[], Buffer),
+            Self::BufferPush => ("niron_buffer_push", &[Buffer, Integer], Void),
+            Self::BufferPop => ("niron_buffer_pop", &[Buffer], Integer),
+            Self::BufferEmpty => ("niron_buffer_empty", &[Buffer], Integer),
+            Self::BufferDrop => ("niron_buffer_drop", &[Buffer], Void),
+            Self::FileRead => ("niron_file_read", &[Text, Buffer], Integer),
+            Self::FileWrite => ("niron_file_write", &[Text, Buffer], Integer),
+            Self::PrintFileStatus => ("niron_print_file_status", &[Integer], Void),
+            Self::FloatPrint => ("niron_print_float", &[Float64], Void),
+            Self::TextRetain => ("niron_text_retain", &[Text], Void),
+            Self::TextDrop => ("niron_text_drop", &[Text], Void),
+            Self::TextConcat => ("niron_text_concat", &[Text, Text], Text),
+            Self::TextLength => ("niron_text_length", &[Text], Integer),
+            Self::TextBytes => ("niron_text_bytes", &[Text], Integer),
+            Self::BufferLength => ("niron_buffer_length", &[Buffer], Integer),
+            Self::ListNew => ("niron_list_new", &[], IntList),
+            Self::ListPush => ("niron_list_push", &[IntList, Integer], Void),
+            Self::ListPop => ("niron_list_pop", &[IntList], Integer),
+            Self::ListGet => ("niron_list_get", &[IntList, Integer], Integer),
+            Self::ListSet => ("niron_list_set", &[IntList, Integer, Integer], Void),
+            Self::ListLength => ("niron_list_length", &[IntList], Integer),
+            Self::ListDrop => ("niron_list_drop", &[IntList], Void),
+            Self::Assert => ("niron_assert", &[Integer], Void),
+        }
+    }
+}
+
+pub fn object(program: &Program, entry: usize, target: Target) -> BackendResult<Vec<u8>> {
+    let triple = Triple::from_str(target.triple()).map_err(|error| error.to_string())?;
+    let isa = isa::lookup(triple)?.finish(settings::Flags::new(settings::builder()))?;
+    let mut module = ObjectModule::new(ObjectBuilder::new(isa, "niron", default_libcall_names())?);
+    let pointer = module.target_config().pointer_type();
+    let mut ids = Vec::new();
+
+    for (index, function) in program.functions.iter().enumerate() {
+        let (name, linkage) = match &function.body {
+            FunctionBody::External(name) => (name.clone(), Linkage::Import),
+            FunctionBody::Defined(_) if index == entry => {
+                ("niron_entry".to_owned(), Linkage::Export)
+            }
+            FunctionBody::Defined(_) => (format!("niron_function_{index}"), Linkage::Local),
+        };
+        let mut signature = module.make_signature();
+        signature.params.extend(
+            function
+                .parameters
+                .iter()
+                .map(|&ty| AbiParam::new(value_type(ty, pointer))),
+        );
+        if function.result != Type::Void {
+            signature
+                .returns
+                .push(AbiParam::new(value_type(function.result, pointer)));
+        }
+        ids.push(module.declare_function(&name, linkage, &signature)?);
+    }
+
+    let mut runtime = Vec::new();
+    for function in Runtime::ALL {
+        let (name, arguments, result) = function.declaration();
+        let mut signature = module.make_signature();
+        signature.params.extend(
+            arguments
+                .iter()
+                .map(|&ty| AbiParam::new(value_type(ty, pointer))),
+        );
+        if result != Type::Void {
+            signature
+                .returns
+                .push(AbiParam::new(value_type(result, pointer)));
+        }
+        runtime.push(module.declare_function(name, Linkage::Import, &signature)?);
+    }
+
+    let mut context = module.make_context();
+    let mut builder_context = FunctionBuilderContext::new();
+    let mut strings = HashMap::new();
+    for (index, function) in program.functions.iter().enumerate() {
+        let FunctionBody::Defined(body) = &function.body else {
+            continue;
+        };
+        let id = ids[index];
+        let declaration = module.declarations().get_function_decl(id);
+        context.func.signature = declaration.signature.clone();
+        context.func.name = cranelift_codegen::ir::UserFuncName::user(0, id.as_u32());
+
+        let mut builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let entry = builder.create_block();
+        builder.append_block_params_for_function_params(entry);
+        builder.switch_to_block(entry);
+        let variables: Vec<_> = function
+            .locals
+            .iter()
+            .map(|&ty| builder.declare_var(value_type(ty, pointer)))
+            .collect();
+        for (index, variable) in variables.iter().take(function.parameters.len()).enumerate() {
+            let value = builder.block_params(entry)[index];
+            builder.def_var(*variable, value);
+        }
+        let mut generator = Generator {
+            builder,
+            module: &mut module,
+            variables,
+            active_owners: function
+                .parameters
+                .iter()
+                .enumerate()
+                .filter_map(|(id, &ty)| ty.needs_drop().then_some((id, ty)))
+                .collect(),
+            functions: &ids,
+            runtime: &runtime,
+            strings: &mut strings,
+        };
+        generator.block(body)?;
+        if !body.returns {
+            generator.drop_owners(0);
+            generator.builder.ins().return_(&[]);
+        }
+        generator.builder.seal_all_blocks();
+        generator.builder.finalize();
+        define(&mut module, id, &mut context)?;
+    }
+    Ok(module.finish().emit()?)
+}
+
+fn define(module: &mut ObjectModule, id: FuncId, context: &mut Context) -> BackendResult<()> {
+    module.define_function(id, context)?;
+    module.clear_context(context);
+    Ok(())
+}
+
+struct Generator<'a, 'ir> {
+    builder: FunctionBuilder<'ir>,
+    module: &'a mut ObjectModule,
+    variables: Vec<Variable>,
+    active_owners: Vec<(usize, Type)>,
+    functions: &'a [FuncId],
+    runtime: &'a [FuncId],
+    strings: &'a mut HashMap<String, DataId>,
+}
+
+impl Generator<'_, '_> {
+    fn block(&mut self, block: &Block) -> BackendResult<()> {
+        let scope = self.active_owners.len();
+        for statement in &block.statements {
+            match statement {
+                Statement::Store(local, value) => {
+                    let value = self.value(value)?;
+                    self.builder.def_var(self.variables[*local], value);
+                }
+                Statement::Own(local, value) => {
+                    let saved = self.value(value)?;
+                    self.builder.def_var(self.variables[*local], saved);
+                    self.active_owners.push((*local, value.ty));
+                }
+                Statement::Replace(local, value) => {
+                    let saved = self.value(value)?;
+                    self.drop_owner(*local, value.ty);
+                    self.builder.def_var(self.variables[*local], saved);
+                }
+                Statement::Call(call) => {
+                    if let Some(value) = self.expression(call)? {
+                        self.drop_temporary(call.ty, value);
+                    }
+                }
+                Statement::If { condition, yes, no } => {
+                    let condition = self.value(condition)?;
+                    let yes_block = self.builder.create_block();
+                    let no_block = no.as_ref().map(|_| self.builder.create_block());
+                    let join = (!yes.returns || no.as_ref().is_none_or(|block| !block.returns))
+                        .then(|| self.builder.create_block());
+                    let no_target = no_block
+                        .or(join)
+                        .expect("a branch always has a destination");
+                    self.builder
+                        .ins()
+                        .brif(condition, yes_block, &[], no_target, &[]);
+                    self.builder.switch_to_block(yes_block);
+                    self.block(yes)?;
+                    if !yes.returns {
+                        self.builder
+                            .ins()
+                            .jump(join.expect("fallthrough has a join"), &[]);
+                    }
+                    if let (Some(no), Some(no_block)) = (no, no_block) {
+                        self.builder.switch_to_block(no_block);
+                        self.block(no)?;
+                        if !no.returns {
+                            self.builder
+                                .ins()
+                                .jump(join.expect("fallthrough has a join"), &[]);
+                        }
+                    }
+                    if let Some(join) = join {
+                        self.builder.switch_to_block(join);
+                    }
+                }
+                Statement::While { condition, body } => {
+                    let header = self.builder.create_block();
+                    let body_block = self.builder.create_block();
+                    let exit = self.builder.create_block();
+                    self.builder.ins().jump(header, &[]);
+                    self.builder.switch_to_block(header);
+                    let condition = self.value(condition)?;
+                    self.builder
+                        .ins()
+                        .brif(condition, body_block, &[], exit, &[]);
+                    self.builder.switch_to_block(body_block);
+                    self.block(body)?;
+                    if !body.returns {
+                        self.builder.ins().jump(header, &[]);
+                    }
+                    self.builder.switch_to_block(exit);
+                }
+                Statement::Return(value) => {
+                    if let Some(value) = value {
+                        let value = self.value(value)?;
+                        self.drop_owners(0);
+                        self.builder.ins().return_(&[value]);
+                    } else {
+                        self.drop_owners(0);
+                        self.builder.ins().return_(&[]);
+                    }
+                }
+            }
+        }
+        if !block.returns {
+            self.drop_owners(scope);
+        }
+        self.active_owners.truncate(scope);
+        Ok(())
+    }
+
+    fn drop_owners(&mut self, from: usize) {
+        for index in (from..self.active_owners.len()).rev() {
+            let (local, ty) = self.active_owners[index];
+            self.drop_owner(local, ty);
+        }
+    }
+
+    fn drop_owner(&mut self, local: usize, ty: Type) {
+        let value = self.builder.use_var(self.variables[local]);
+        // The drop routines accept the null value left behind by a move.
+        let routine = match ty {
+            Type::Buffer => Runtime::BufferDrop,
+            Type::IntList => Runtime::ListDrop,
+            Type::Text => Runtime::TextDrop,
+            _ => unreachable!("only owning slots are registered"),
+        };
+        self.call(self.runtime[routine as usize], &[value]);
+    }
+
+    fn drop_temporary(&mut self, ty: Type, value: Value) {
+        if ty == Type::Text {
+            self.call(self.runtime[Runtime::TextDrop as usize], &[value]);
+        }
+    }
+
+    fn value(&mut self, expression: &Expression) -> BackendResult<Value> {
+        Ok(self
+            .expression(expression)?
+            .expect("the checker requires a value"))
+    }
+
+    fn expression(&mut self, expression: &Expression) -> BackendResult<Option<Value>> {
+        let value = match &expression.kind {
+            Expr::Integer(value) => self.builder.ins().iconst(I64, *value),
+            Expr::Float(value) => self.builder.ins().f64const(*value),
+            Expr::Boolean(value) => self.builder.ins().iconst(I8, i64::from(*value)),
+            Expr::FileStatus(value) => self.builder.ins().iconst(I8, i64::from(*value as u8)),
+            Expr::Text(value) => self.text(value)?,
+            Expr::Local(id) => {
+                let value = self.builder.use_var(self.variables[*id]);
+                if expression.ty == Type::Text {
+                    self.call(self.runtime[Runtime::TextRetain as usize], &[value]);
+                }
+                value
+            }
+            Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
+            Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),
+            Expr::NewList => self.runtime_value(Runtime::ListNew, &[]),
+            Expr::Move(id) => {
+                let slot = self.variables[*id];
+                let value = self.builder.use_var(slot);
+                let pointer = self.module.target_config().pointer_type();
+                // A moved slot holds no allocation, even on a path merged later.
+                let empty = self.builder.ins().iconst(pointer, 0);
+                self.builder.def_var(slot, empty);
+                value
+            }
+            Expr::Call(id, arguments) => {
+                let arguments = arguments
+                    .iter()
+                    .map(|arg| self.value(arg))
+                    .collect::<BackendResult<Vec<_>>>()?;
+                return Ok(self.call(self.functions[*id], &arguments));
+            }
+            Expr::Print(value) => {
+                let routine = match value.ty {
+                    Type::Integer => Runtime::PrintInteger,
+                    Type::Float64 => Runtime::FloatPrint,
+                    Type::Boolean => Runtime::PrintBoolean,
+                    Type::Text => Runtime::PrintText,
+                    Type::FileStatus => Runtime::PrintFileStatus,
+                    Type::Void | Type::Buffer | Type::IntList => {
+                        unreachable!("the checker requires a printable value")
+                    }
+                };
+                let printed = self.value(value)?;
+                let printed = if matches!(value.ty, Type::Boolean | Type::FileStatus) {
+                    self.builder.ins().uextend(I64, printed)
+                } else {
+                    printed
+                };
+                self.call(self.runtime[routine as usize], &[printed]);
+                self.drop_temporary(value.ty, printed);
+                return Ok(None);
+            }
+            Expr::BufferPush(local, value) => {
+                let owner = self.builder.use_var(self.variables[*local]);
+                let value = self.value(value)?;
+                return Ok(self.call(self.runtime[Runtime::BufferPush as usize], &[owner, value]));
+            }
+            Expr::BufferPop(local) => {
+                let owner = self.builder.use_var(self.variables[*local]);
+                self.runtime_value(Runtime::BufferPop, &[owner])
+            }
+            Expr::BufferEmpty(local) => {
+                let owner = self.builder.use_var(self.variables[*local]);
+                self.runtime_byte(Runtime::BufferEmpty, &[owner])
+            }
+            Expr::File(operation, path, local) => {
+                let path = self.value(path)?;
+                let owner = self.builder.use_var(self.variables[*local]);
+                let routine = match operation {
+                    FileOperation::Read => Runtime::FileRead,
+                    FileOperation::Write => Runtime::FileWrite,
+                };
+                let status = self.runtime_byte(routine, &[path, owner]);
+                self.drop_temporary(Type::Text, path);
+                status
+            }
+            Expr::List(operation, local, arguments) => {
+                let mut values = Vec::with_capacity(arguments.len() + 1);
+                values.push(self.builder.use_var(self.variables[*local]));
+                for argument in arguments {
+                    values.push(self.value(argument)?);
+                }
+                let routine = match operation {
+                    ListOperation::Push => Runtime::ListPush,
+                    ListOperation::Pop => Runtime::ListPop,
+                    ListOperation::Get => Runtime::ListGet,
+                    ListOperation::Set => Runtime::ListSet,
+                };
+                return Ok(self.call(self.runtime[routine as usize], &values));
+            }
+            Expr::Length(kind, argument) => {
+                let value = self.value(argument)?;
+                let routine = match kind {
+                    LengthKind::Text => Runtime::TextLength,
+                    LengthKind::TextBytes => Runtime::TextBytes,
+                    LengthKind::Buffer => Runtime::BufferLength,
+                    LengthKind::IntList => Runtime::ListLength,
+                };
+                let result = self.runtime_value(routine, &[value]);
+                self.drop_temporary(argument.ty, value);
+                result
+            }
+            Expr::Assert(condition) => {
+                let condition = self.value(condition)?;
+                let condition = self.builder.ins().uextend(I64, condition);
+                self.call(self.runtime[Runtime::Assert as usize], &[condition]);
+                return Ok(None);
+            }
+            Expr::Negate(value) => {
+                let value = self.value(value)?;
+                if expression.ty == Type::Float64 {
+                    self.builder.ins().fneg(value)
+                } else {
+                    self.runtime_value(Runtime::Neg, &[value])
+                }
+            }
+            Expr::Binary(operator, left, right) => {
+                let left_value = self.value(left)?;
+                let right_value = self.value(right)?;
+                self.binary(*operator, left.ty, left_value, right_value)
+            }
+        };
+        Ok(Some(value))
+    }
+
+    fn call(&mut self, id: FuncId, arguments: &[Value]) -> Option<Value> {
+        let callee = self.module.declare_func_in_func(id, self.builder.func);
+        let call = self.builder.ins().call(callee, arguments);
+        self.builder.inst_results(call).first().copied()
+    }
+
+    fn runtime_value(&mut self, routine: Runtime, arguments: &[Value]) -> Value {
+        self.call(self.runtime[routine as usize], arguments)
+            .expect("this runtime routine returns a value")
+    }
+
+    fn runtime_byte(&mut self, routine: Runtime, arguments: &[Value]) -> Value {
+        let result = self.runtime_value(routine, arguments);
+        self.builder.ins().ireduce(I8, result)
+    }
+
+    fn binary(&mut self, operator: Operator, ty: Type, left: Value, right: Value) -> Value {
+        use Operator::*;
+        if ty == Type::Float64 {
+            return match operator {
+                Add => self.builder.ins().fadd(left, right),
+                Sub => self.builder.ins().fsub(left, right),
+                Mul => self.builder.ins().fmul(left, right),
+                Div => self.builder.ins().fdiv(left, right),
+                Eq => self.builder.ins().fcmp(FloatCC::Equal, left, right),
+                Ne => self.builder.ins().fcmp(FloatCC::NotEqual, left, right),
+                Lt => self.builder.ins().fcmp(FloatCC::LessThan, left, right),
+                Le => self
+                    .builder
+                    .ins()
+                    .fcmp(FloatCC::LessThanOrEqual, left, right),
+                Gt => self.builder.ins().fcmp(FloatCC::GreaterThan, left, right),
+                Ge => self
+                    .builder
+                    .ins()
+                    .fcmp(FloatCC::GreaterThanOrEqual, left, right),
+                _ => unreachable!("the checker validates Float64 operators"),
+            };
+        }
+        if ty == Type::Text {
+            let value = if operator == Add {
+                self.runtime_value(Runtime::TextConcat, &[left, right])
+            } else {
+                let equal = self.runtime_byte(Runtime::TextEquals, &[left, right]);
+                if operator == Eq {
+                    equal
+                } else {
+                    self.builder.ins().bxor_imm(equal, 1)
+                }
+            };
+            self.drop_temporary(ty, right);
+            self.drop_temporary(ty, left);
+            return value;
+        }
+        let routine = match operator {
+            Add => Some(Runtime::Add),
+            Sub => Some(Runtime::Sub),
+            Mul => Some(Runtime::Mul),
+            Div => Some(Runtime::Div),
+            Rem => Some(Runtime::Rem),
+            _ => None,
+        };
+        if let Some(routine) = routine {
+            return self.runtime_value(routine, &[left, right]);
+        }
+        let condition = match operator {
+            Eq => IntCC::Equal,
+            Ne => IntCC::NotEqual,
+            Lt => IntCC::SignedLessThan,
+            Le => IntCC::SignedLessThanOrEqual,
+            Gt => IntCC::SignedGreaterThan,
+            Ge => IntCC::SignedGreaterThanOrEqual,
+            _ => unreachable!("only comparisons reach this match"),
+        };
+        self.builder.ins().icmp(condition, left, right)
+    }
+
+    fn text(&mut self, value: &str) -> BackendResult<Value> {
+        let id = if let Some(&id) = self.strings.get(value) {
+            id
+        } else {
+            let name = format!("niron_text_{}", self.strings.len());
+            let id = self
+                .module
+                .declare_data(&name, Linkage::Local, false, false)?;
+            let mut data = DataDescription::new();
+            // A zero reference count marks the literal as static.
+            let mut bytes = 0_u64.to_le_bytes().to_vec();
+            bytes.extend_from_slice(&(value.len() as u64).to_le_bytes());
+            bytes.extend_from_slice(value.as_bytes());
+            data.define(bytes.into_boxed_slice());
+            data.set_align(8);
+            self.module.define_data(id, &data)?;
+            self.strings.insert(value.to_owned(), id);
+            id
+        };
+        let address = self.module.declare_data_in_func(id, self.builder.func);
+        let pointer = self.module.target_config().pointer_type();
+        Ok(self.builder.ins().global_value(pointer, address))
+    }
+}

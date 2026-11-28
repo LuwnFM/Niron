@@ -1,0 +1,38 @@
+name: Bug report / Ошибка
+description: Report a reproducible Niron bug / Сообщить о воспроизводимой ошибке
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Niron version / Версия
+      placeholder: niron --version
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture / ОС и архитектура
+      placeholder: Windows 10 x64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps / Шаги воспроизведения
+      description: Minimal source, command and environment / Минимальный исходник, команда, окружение
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result / Ожидаемый результат
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and diagnostics / Фактический результат и диагностика
+      description: Attach redacted Niron-Check ZIP if needed / При необходимости приложите ZIP Niron-Check без личных данных.
+    validations:
+      required: true

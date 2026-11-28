@@ -1,0 +1,11 @@
+function add(left Integer, right Integer) returns Integer
+    return left + right
+
+fn main
+    var count = 0
+    while count < 3
+        if count == 1
+            print("один")
+        else
+            prnt(count)
+        count = add(count, 1)

@@ -1,0 +1,15 @@
+NIRON - WINDOWS x64 PORTABLE PACKAGE
+
+1. Extract the entire Niron-Windows-x64.zip into a permanent folder.
+2. Keep niron.exe, Niron-Associate.cmd, Niron-Check.cmd and toolchain/ together.
+3. Run Niron-Associate.cmd once if you want to open .niron and .nrn by double-clicking.
+4. Open examples/hello.niron (trusted sample), or in PowerShell run:
+   .\niron.exe run .\examples\hello.niron
+5. Run Niron-Check.cmd and send the generated Niron-Check-*.zip when reporting bugs.
+
+No Rust, Zig, Visual Studio, Python or Java installation is required for basic use.
+Python 3.12 and JDK 21 are optional: they enable their respective adapter checks.
+If another app is already associated, select niron.exe manually in Open with.
+Do not run scripts from GitHub's automatic Source code archives: they have no compiler.
+Download binary releases: https://github.com/LuwnFM/Niron/releases
+Read README.md for further instructions and the project roadmap.

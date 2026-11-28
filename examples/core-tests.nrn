@@ -1,0 +1,22 @@
+test unicode_lengths
+    let message = "мир" + "🌿"
+    assert(length(message) == 4)
+    assert(text_bytes(message) == 10)
+
+test integer_list
+    var items = int_list()
+    list_push(items, 42)
+    assert(list_get(items, 0) == 42)
+    assert(list_pop(items) == 42)
+    assert(len(items) == 0)
+
+test fractional_arithmetic
+    assert(3.0 / 2.0 == 1.5)
+
+test list_growth
+    var items = int_list()
+    while len(items) < 257
+        list_push(items, len(items))
+    assert(list_get(items, 256) == 256)
+    assert(list_pop(items) == 256)
+    assert(len(items) == 256)

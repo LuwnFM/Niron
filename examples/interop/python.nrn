@@ -1,0 +1,4 @@
+extern function sample_python(value Integer) returns Integer
+
+fn main
+    print(sample_python(49))

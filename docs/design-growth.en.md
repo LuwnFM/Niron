@@ -1,0 +1,28 @@
+# Growth risk: design acceptance criteria
+
+[Русский](design-growth.md)
+
+The principal risk is adding memory ownership, generics and async without losing the Python-like readability promised by Niron. Static typing, safety and unambiguous semantics remain mandatory. Complexity in the compiler is acceptable when it simplifies ordinary source code.
+
+## Required order
+
+1. Modules, symbol tables, typed representation and explicit layout rules first. Do not layer dynamic Text, collections or complex ABI on universal I64.
+2. Before dynamic strings and buffers, define minimum ownership, movement, lifetime and cleanup. Start with one owner, temporary access limited to a scope/call, cleanup on normal exits and errors for use after move. Choose syntax after practical examples.
+3. Generics after basic types, modules and collections. Infer obvious type arguments; require explicit constraints only where necessary. Test specialization, type errors and binary size.
+4. Async after reliable resource management and a working bot scenario. Design tasks, cancellation, errors, resource lifetimes, blocking operations and scheduling before syntax. Test deterministic scenarios using replaceable clocks and adapters.
+5. Keep low-level pointers, allocators and FFI in explicit boundaries. Ordinary calls should not need ABI or memory annotations.
+
+## Acceptance gate
+
+Every change to language syntax, typing, ownership or concurrency requires a practical task and before/after example; a relevant Python/Rust/other comparison; positive, negative, nested and combined cases; a documented disambiguation rule; actionable diagnostics; evidence that ordinary code is not burdened with needless annotations and unsafe behavior is not hidden; resource/error-path/ABI checks as applicable; formatter and compatibility checks; and performance measurements when relevant.
+
+Do not add mechanisms merely to resemble another language. Preserve agreed aliases, avoid duplicate syntax without demonstrated benefit, and do not trade safety for convenience. New mechanisms are planned until application and negative tests pass.
+
+## Control examples
+
+- Text, list, file processing: annotation burden and diagnostics.
+- Audio buffer/WAV: ownership, write failure, cleanup on every normal exit.
+- Generic collection: type inference, incorrect arguments, machine-code size.
+- Bot schedule: cancellation, event ordering, errors, resource leaks.
+
+These criteria supplement the [core plan](language-core-plan.en.md); no future syntax is finalized.

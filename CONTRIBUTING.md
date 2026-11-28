@@ -1,0 +1,27 @@
+# Contributing to Niron
+
+English · [Русский](CONTRIBUTING.ru.md)
+
+Niron is an early prototype. Read the [README](README.md), [core plan](docs/language-core-plan.en.md) and [growth criteria](docs/design-growth.en.md).
+
+## Build and tests
+
+The portable Windows package is in [Releases](https://github.com/LuwnFM/Niron/releases). For compiler development follow the source build requirements in README.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+Add positive and negative regression tests for syntax or semantic changes, including diagnostic code/range. Check formatter idempotence and behavior preservation. FFI changes must document ABI, types, ownership, errors and tested platforms. Keep external runtimes optional for portable use. New ownership, generics and async designs require practical examples, clear errors and resource tests before syntax is fixed.
+
+## Issues and pull requests
+
+Use [Issues](https://github.com/LuwnFM/Niron/issues/new/choose). Include version, OS, minimal source, command, expected and actual output. Review/redact Niron-Check logs before sharing. Do not publish tokens, secrets or personal data.
+
+PRs should record changes, tests, compatibility and known limitations; keep English and Russian usage instructions and specification synchronized. See [localization](docs/localization.md).
+
+See [LICENSING.md](LICENSING.md) for component licenses and [CLA.md](CLA.md) for rights clearance. External contributions requiring additional rights must not be merged until a reviewed authorization procedure is in place. Core team contracts remain separate and confidential. Do not post signed agreements or legal identity in issues or PRs.
+
+For each release, bump the version in `Cargo.toml` and `Cargo.lock`, update the current release link and changed features or commands in both READMEs, and write English and Russian notes in `docs/releases/<version>.md`. Update examples and the website when their instructions or feature descriptions change. Keep the website download link pointed at the latest release. CI runs `python3 scripts/check-release.py` before publication.

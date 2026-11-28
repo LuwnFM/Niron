@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="-12 -12 192 192" role="img" aria-label="Niron N: sword resting diagonally between two wooden stands"><g>
+    <!-- Two upright wooden posts of a sword stand. -->
+    <path d="M5 8h30v151H5zM130 8h30v151h-30z" fill="#94613f" stroke="#573824" stroke-width="2"/>
+    <path d="M11 12h7v143h-7zM136 12h7v143h-7z" fill="#d2a06b"/>
+    <path d="M24 19q-6 28 1 54t-1 48M149 22q-5 24 0 52t-2 49" stroke="#67452f" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <path d="M0 151h42v13H0zM123 151h42v13h-42z" fill="#6c4731" stroke="#b88a5c" stroke-width="1.5"/>
+    <!-- Small rests support the diagonal sword. -->
+    <path d="M34 38h16v12H34zM115 113h15v12h-15z" fill="#b88a5c" stroke="#63422c" stroke-width="1.4"/>
+    <!-- Sword runs from upper left hilt to lower right point, forming N. -->
+    <g transform="translate(22 16) rotate(-45)">
+      <circle cx="0" cy="-13" r="7" fill="#e1ae65" stroke="#6b4c29" stroke-width="1.5"/>
+      <rect x="-5.5" y="-7" width="11" height="28" rx="3" fill="#4a372d" stroke="#bf9257" stroke-width="1.5"/>
+      <path d="M-5 0L5 4M-5 7L5 11M-5 14L5 18" stroke="#bc976f" stroke-width="2"/>
+      <path d="M-22 20q4-5 9-3L0 21l13-4q5-2 9 3v6H-22z" fill="#e0b56d" stroke="#72502b" stroke-width="1.6"/>
+      <path d="M-10 26h20v145L0 190l-10-19z" fill="#d9e8e9" stroke="#405966" stroke-width="1.6"/>
+      <path d="M0 27h10v144L0 190z" fill="#849da6"/>
+      <path d="M0 32v143" stroke="#f4ffff" stroke-width="1.6"/>
+    </g>
+  </g></svg>

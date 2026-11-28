@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use or discuss Niron in research, you may cite this project as follows."
+title: "Niron Programming Language"
+type: software
+authors:
+  - given-names: LuwnFM
+repository-code: "https://github.com/LuwnFM/Niron"
+url: "https://github.com/LuwnFM/Niron"
+keywords:
+  - programming-language
+  - compiler
+  - native-code
+  - interoperability

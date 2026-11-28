@@ -1,0 +1,29 @@
+fn label(prefix Text) returns Text
+    return prefix + "мир🌿"
+
+fn total(items IntList) returns Int
+    var index = 0
+    var sum = 0
+    while index < length(items)
+        sum = sum + list_get(items, index)
+        index = index + 1
+    return sum
+
+fn main
+    let start = label("Привет, ")
+    var copy = start
+    var i = 0
+    while i < 3
+        copy = copy + "!"
+        i = i + 1
+    print(copy)
+    print(len(copy))
+    print(text_bytes(copy))
+
+    var items = int_list()
+    list_push(items, 19)
+    list_push(items, 20)
+    list_set(items, 1, 23)
+    print(total(move items))
+
+    print(-1.25 + 4.0 / 2.0)

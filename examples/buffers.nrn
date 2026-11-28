@@ -1,0 +1,27 @@
+# Allocate in loops, branches and recursive calls; cleanup on every normal exit.
+fn sum(depth Integer) returns Integer
+    var scratch = buffer()
+    buffer_push(scratch, 1)
+    if depth == 0
+        return buffer_pop(scratch)
+    return sum(depth - 1) + buffer_pop(scratch)
+
+fn main
+    var first = buffer()
+    var second = buffer()
+    var n = 0
+    while n < 1025
+        var temporary = buffer()
+        buffer_push(temporary, 255)
+        buffer_push(first, n % 256)
+        n = n + 1
+    while buffer_empty(first) == false
+        buffer_push(second, buffer_pop(first))
+    n = 0
+    while buffer_empty(second) == false
+        if buffer_pop(second) == n % 256
+            n = n + 1
+        else
+            print("unexpected value")
+    print(n)
+    print(sum(41))
