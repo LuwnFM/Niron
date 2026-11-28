@@ -38,3 +38,5 @@ Use reference languages to compare problems, semantics, trade-offs and tests, no
 Use the [implementation identity and alias contract](implementation-identity.en.md) when reviewing new grammar, frontend or tooling changes. Test equivalent full and short spellings in native execution, preserve both in formatting, and do not invent abbreviations without demonstrated readability and domain value.
 
 Apply the [core-first acceptance gates](core-0.2.3.en.md) before introducing aggregates, sum types, generics or richer FFI. Preserve explicit ownership transfer, infer only call-scoped borrowing with a known parameter contract, and prefer real utility workloads over feature-count comparisons.
+
+The optional full/short style check is grammar-aware and should not rewrite arbitrary identifiers; preserve mode remains default. Prefer Cranelift's existing optimization levels and reproducible local benchmarks to adding a second backend before there is evidence of need.

@@ -1,6 +1,9 @@
+use std::cell::Cell;
+
 use crate::diagnostic::{Diagnostic, Span};
 
 use super::Operator;
+use super::alias::Alias;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -20,6 +23,7 @@ pub(super) enum Kind {
 pub(super) struct Token {
     pub(super) kind: Kind,
     pub(super) span: Span,
+    pub(super) alias: Cell<Option<Alias>>,
 }
 
 pub(super) struct Line {
@@ -95,6 +99,7 @@ fn lex_line(file: usize, number: usize, source: &str) -> Result<Option<Line>, Di
                     tokens.push(Token {
                         kind: Kind::Float(value.to_bits()),
                         span: at(file, number, start, cursor),
+                        alias: Cell::new(None),
                     });
                     continue;
                 }
@@ -181,6 +186,7 @@ fn lex_line(file: usize, number: usize, source: &str) -> Result<Option<Line>, Di
         tokens.push(Token {
             kind,
             span: at(file, number, start, cursor),
+            alias: Cell::new(None),
         });
     }
     let end = tokens

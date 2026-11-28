@@ -11,7 +11,7 @@ fn main
         if i == 5
             break
         sum = sum + buffer_pop(bytes)
-    print(sum)
+    prnt(sum)
     var count = 0
     while count < 10
         count = count + 1
@@ -22,4 +22,4 @@ fn main
             continue
         if count == 4
             break
-    print(count)
+    prnt(count)

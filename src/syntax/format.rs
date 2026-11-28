@@ -1,10 +1,10 @@
 use crate::diagnostic::Diagnostic;
 
-use super::Operator;
+use super::{AliasStyle, Operator};
 use super::lexer::{Kind, Line, lex};
 use super::parser::{parse_lines, reserved};
 
-pub fn format(source: &str) -> Result<String, Diagnostic> {
+pub fn format(source: &str, style: AliasStyle) -> Result<String, Diagnostic> {
     let without_bom = source.strip_prefix('\u{feff}').unwrap_or(source);
     let lines = lex(0, without_bom)?;
     parse_lines(&lines)?;
@@ -23,7 +23,7 @@ pub fn format(source: &str) -> Result<String, Diagnostic> {
             (raw, "")
         };
         if let Some(line) = code_lines.next_if(|line| line.end.line == index + 1) {
-            format_line(content, line, &mut formatted);
+            format_line(content, line, &mut formatted, style);
         } else {
             formatted.push_str(content);
         }
@@ -32,7 +32,7 @@ pub fn format(source: &str) -> Result<String, Diagnostic> {
     Ok(formatted)
 }
 
-fn format_line(raw: &str, line: &Line, output: &mut String) {
+fn format_line(raw: &str, line: &Line, output: &mut String, style: AliasStyle) {
     // Token columns count Unicode characters. Convert them to byte offsets
     // so that the formatter can copy literals and identifiers as written.
     let offsets: Vec<_> = raw
@@ -51,7 +51,8 @@ fn format_line(raw: &str, line: &Line, output: &mut String) {
         {
             output.push(' ');
         }
-        output.push_str(&raw[offsets[token.span.column - 1]..offsets[token.span.end_column - 1]]);
+        let original = &raw[offsets[token.span.column - 1]..offsets[token.span.end_column - 1]];
+        output.push_str(token.alias.get().and_then(|alias| alias.spelling(style)).unwrap_or(original));
         after_prefix = token.kind == Kind::Op(Operator::Sub)
             && match previous {
                 Some(Kind::Open | Kind::Comma | Kind::Assign | Kind::Op(_)) => true,

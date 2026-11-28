@@ -195,7 +195,7 @@ cargo run --locked -- format examples/control.nrn
 cargo run --locked -- format examples/control.nrn --check
 ```
 
-format writes formatted source to stdout, preserving comments, aliases, string literals, BOM and line endings. --check returns 0 if unchanged, 1 for formatting differences or syntax errors.
+format writes formatted source to stdout. By default it preserves comments, alias spellings, string literals, BOM and line endings. Use `--style full` or `--style short` to normalize only grammatical aliases; identifiers and qualified calls are preserved. `--check` returns 0 if unchanged, 1 for formatting differences or syntax errors. Combine `--check --style full` (or `short`) to enforce one project convention.
 
 ## Language
 
@@ -341,6 +341,8 @@ Niron has its own line-oriented lexer, indentation parser, AST, type/resource ch
 ### Core-first priorities
 
 Keep Cranelift and measure actual compile time, startup, executable size and runtime before considering another backend. The immediate work is aggregate layouts, uniform typed failures, generic collections and safe FFI boundaries; platform-specific audio/bot examples remain acceptance scenarios, not simultaneous product tracks. [Core-first acceptance gates and current loop rules](docs/core-0.2.3.en.md).
+
+Build profiles: `niron build file.nrn --opt none|speed|size` (choose one value; default none). These configure Cranelift rather than adding a backend. The test suite checks identical output across the three modes. For local measurements, run `python3 scripts/benchmark.py --compiler <path-to-niron>` from the source checkout. It reports build and run medians and executable sizes; no universal speedup is promised.
 
 ## Design growth risk
 

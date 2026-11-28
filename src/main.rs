@@ -12,17 +12,18 @@ use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use codegen::Target;
+use codegen::{Optimization, Target};
+use syntax::AliasStyle;
 use diagnostic::Diagnostic;
 
 const USAGE: &str = "Usage:
   niron check <file.niron|file.nrn> [--source <file>]... [--json]
-  niron build <file.niron|file.nrn> [--source <file>]... [-o <file>] [--target windows-x64|linux-x64] [--library <file>]...
+  niron build <file.niron|file.nrn> [--source <file>]... [-o <file>] [--target windows-x64|linux-x64] [--opt none|speed|size] [--library <file>]...
   niron test <file.niron|file.nrn> [--source <file>]... [--filter <name>] [--against <report.json>] [--json] [--library <file>]...
   niron run <file.niron|file.nrn> [--source <file>]...
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
-  niron format <file.niron|file.nrn> [--check]
+  niron format <file.niron|file.nrn> [--check] [--style preserve|full|short]
   niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|borrow|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert|for|break|continue]
 ";
 
@@ -43,6 +44,8 @@ struct Options {
     target: Option<Target>,
     json: bool,
     format_check: bool,
+    alias_style: AliasStyle,
+    optimization: Optimization,
     filter: Option<String>,
     against: Option<PathBuf>,
 }
@@ -55,6 +58,8 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
     let mut target = None;
     let mut json = false;
     let mut format_check = false;
+    let mut alias_style = None;
+    let mut optimization = None;
     let mut filter = None;
     let mut against = None;
     let mut flags = true;
@@ -77,6 +82,22 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
                 against = Some(PathBuf::from(
                     arguments.next().ok_or("expected a baseline report path")?,
                 ));
+            }
+            (true, Some("--style")) if matches!(action, Action::Format) && alias_style.is_none() => {
+                alias_style = Some(match arguments.next().as_deref().and_then(OsStr::to_str) {
+                    Some("preserve") => AliasStyle::Preserve,
+                    Some("full") => AliasStyle::Full,
+                    Some("short") => AliasStyle::Short,
+                    _ => return Err("expected a style of preserve, full or short".into()),
+                });
+            }
+            (true, Some("--opt")) if matches!(action, Action::Build) && optimization.is_none() => {
+                optimization = Some(match arguments.next().as_deref().and_then(OsStr::to_str) {
+                    Some("none") => Optimization::None,
+                    Some("speed") => Optimization::Speed,
+                    Some("size") => Optimization::Size,
+                    _ => return Err("expected an optimization of none, speed or size".into()),
+                });
             }
             (true, Some("--check")) if matches!(action, Action::Format) && !format_check => {
                 format_check = true;
@@ -121,6 +142,8 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
         target,
         json,
         format_check,
+        alias_style: alias_style.unwrap_or_default(),
+        optimization: optimization.unwrap_or_default(),
         filter,
         against,
     })
@@ -172,6 +195,7 @@ fn link(
     target: Target,
     directory: &Path,
     libraries: &[PathBuf],
+    optimization: Optimization,
 ) -> Result<PathBuf, String> {
     let object = directory.join("program.o");
     let executable = directory.join(if target == Target::Windows {
@@ -188,7 +212,7 @@ fn link(
             std::path::absolute(path).map_err(|error| write_error(path, error))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let bytes = codegen::object(program, entry, target)
+    let bytes = codegen::object(program, entry, target, optimization)
         .map_err(|error| format!("native code generation failed: {error}"))?;
     fs::write(&object, bytes).map_err(|error| write_error(&object, error))?;
 
@@ -285,8 +309,8 @@ fn source_linker(
     Ok((command, tool))
 }
 
-fn format_source(path: &Path, source: &str, check: bool) -> Result<u8, String> {
-    let formatted = match syntax::format(source) {
+fn format_source(path: &Path, source: &str, check: bool, style: AliasStyle) -> Result<u8, String> {
+    let formatted = match syntax::format(source, style) {
         Ok(formatted) => formatted,
         Err(error) => {
             report(path, None, &error, false);
@@ -353,6 +377,7 @@ fn run_tests(
             target,
             temporary.path(),
             &options.libraries,
+            options.optimization,
         )?;
         let output = Command::new(&executable)
             .current_dir(temporary.path())
@@ -414,7 +439,12 @@ fn execute(options: Options) -> Result<u8, String> {
     if matches!(options.action, Action::Format) {
         let source = fs::read_to_string(&options.source)
             .map_err(|error| write_error(&options.source, error))?;
-        return format_source(&options.source, &source, options.format_check);
+        return format_source(
+            &options.source,
+            &source,
+            options.format_check,
+            options.alias_style,
+        );
     }
     let mut project = source::Project::load(&options.source, &options.additional_sources)?;
     let program = match project.check(matches!(options.action, Action::Test)) {
@@ -464,6 +494,7 @@ fn execute(options: Options) -> Result<u8, String> {
                 target,
                 temporary.path(),
                 &options.libraries,
+                options.optimization,
             )?;
             fs::rename(executable, &output).map_err(|error| write_error(&output, error))?;
             println!("{}", output.display());
@@ -478,6 +509,7 @@ fn execute(options: Options) -> Result<u8, String> {
                 target,
                 temporary.path(),
                 &options.libraries,
+                options.optimization,
             )?;
             let status = Command::new(&executable)
                 .status()

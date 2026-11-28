@@ -1392,3 +1392,89 @@ fn rejects_invalid_range_and_loop_resource_transfers() {
         assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }
+
+#[test]
+fn format_styles_normalize_only_grammar_roles_and_preserve_behavior() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("style.nrn");
+    let full = concat!(
+        "public function compute(Int Integer, Bool Boolean) returns Integer\n",
+        "    variable count = Int\n",
+        "    if Bool\n",
+        "        count = count + length(\"Int\")\n",
+        "    return count\n",
+        "function main\n",
+        "    variable Int = compute(39, true)\n",
+        "    print(to_integer(to_float64(Int)))  # keep fn and Int\n",
+    );
+    let short = concat!(
+        "pub fn compute(Int Int, Bool Bool) returns Int\n",
+        "    var count = Int\n",
+        "    if Bool\n",
+        "        count = count + len(\"Int\")\n",
+        "    return count\n",
+        "fn main\n",
+        "    var Int = compute(39, true)\n",
+        "    prnt(to_int(to_float64(Int)))  # keep fn and Int\n",
+    );
+    for (input, style, expected) in [(full, "short", short), (short, "full", full)] {
+        std::fs::write(&source, input).unwrap();
+        let output = compiler()
+            .args(["format", "--style", style])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, expected.as_bytes());
+        std::fs::write(&source, &output.stdout).unwrap();
+        let output = compiler()
+            .args(["format", "--check", "--style", style])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let output = run(&source);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"42\n");
+    }
+
+    std::fs::write(
+        &source,
+        "import \"missing.nrn\" as len\nfn main\n    len.print()\n",
+    )
+    .unwrap();
+    let output = compiler()
+        .args(["format", "--style", "full"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        b"import \"missing.nrn\" as len\nfunction main\n    len.print()\n"
+    );
+}
+
+#[test]
+fn cranelift_optimization_modes_preserve_observable_behavior() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/loops.nrn");
+    for mode in ["none", "speed", "size"] {
+        let executable = directory.path().join(if cfg!(windows) {
+            format!("{mode}.exe")
+        } else {
+            mode.to_owned()
+        });
+        let output = compiler()
+            .args(["build", "--opt", mode])
+            .arg(&source)
+            .arg("-o")
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let output = Command::new(executable).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"8\n4\n");
+    }
+}

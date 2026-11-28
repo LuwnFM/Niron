@@ -214,6 +214,15 @@ try {
             }
         }
     }
+    $loopSource = Join-Path $examples 'loops.nrn'
+    $null = Invoke-Checked format-style $compiler @('format', $loopSource, '--check', '--style', 'short')
+    foreach ($mode in @('none', 'speed', 'size')) {
+        $loopExe = Join-Path $outputs ("loops-$mode.exe")
+        $built = Invoke-Checked "build-opt-$mode" $compiler @('build', $loopSource, '--opt', $mode, '-o', $loopExe)
+        if ($built) {
+            $null = Invoke-Checked "run-opt-$mode" $loopExe -Stdout "8`n4`n"
+        }
+    }
     $null = Invoke-Checked run-hello $compiler @('run', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked launch-hello $compiler @('launch', '--', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked direct-control $compiler @($control) -Stdout "0`n$one`n2`n"

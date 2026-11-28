@@ -6,6 +6,7 @@ use cranelift_codegen::ir::{
     condcodes::{FloatCC, IntCC},
     types::{F64, I8, I64},
 };
+use cranelift_codegen::settings::Configurable;
 use cranelift_codegen::{Context, isa, settings};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
 use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module, default_libcall_names};
@@ -179,9 +180,34 @@ impl Runtime {
     }
 }
 
-pub fn object(program: &Program, entry: usize, target: Target) -> BackendResult<Vec<u8>> {
+#[derive(Clone, Copy, Default)]
+pub enum Optimization {
+    #[default]
+    None,
+    Speed,
+    Size,
+}
+
+impl Optimization {
+    fn setting(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Speed => "speed",
+            Self::Size => "speed_and_size",
+        }
+    }
+}
+
+pub fn object(
+    program: &Program,
+    entry: usize,
+    target: Target,
+    optimization: Optimization,
+) -> BackendResult<Vec<u8>> {
     let triple = Triple::from_str(target.triple()).map_err(|error| error.to_string())?;
-    let isa = isa::lookup(triple)?.finish(settings::Flags::new(settings::builder()))?;
+    let mut flags = settings::builder();
+    flags.set("opt_level", optimization.setting())?;
+    let isa = isa::lookup(triple)?.finish(settings::Flags::new(flags))?;
     let mut module = ObjectModule::new(ObjectBuilder::new(isa, "niron", default_libcall_names())?);
     let pointer = module.target_config().pointer_type();
     let mut ids = Vec::new();

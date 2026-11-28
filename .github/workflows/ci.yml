@@ -248,6 +248,7 @@ jobs:
                   "examples/control.nrn", "examples/turing.niron", "examples/buffers.nrn",
                   "examples/ownership.nrn", "examples/files.nrn",
                   "examples/core.nrn", "examples/core-tests.nrn", "examples/borrow.nrn", "examples/loops.nrn",
+                  "examples/benchmark.nrn",
                   "docs/core-0.2.3.en.md", "docs/core-0.2.3.ru.md",
                    "examples/interop/float.nrn", "docs/core-0.2.2.en.md", "docs/core-0.2.2.ru.md",
                   f"docs/releases/{sys.argv[1]}.md",

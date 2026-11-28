@@ -60,3 +60,5 @@ Human-friendly: readable code and predictable syntax. AI-friendly: stable struct
 | 1.0.0 | Stable specification, compatibility rules and standard library |
 
 Compiler, CLI, formatter and native test runner work. Modules, runtime/library primitives, FFI and behavior comparison are previews. No package manager, LSP, standalone linting, debugger, profiler, independent MIR optimization pipeline or self-hosting is implemented. Self-hosting remains optional and does not determine whether Niron is a language. Existing Rust/C implementation is deliberate. Proposed versions are not release promises; verify practical use cases, conformance, interoperability, measured performance and regression checks before declaring a milestone complete.
+
+0.2.3 update: the parser marks alias roles for optional `format --style full|short`; preserve remains the default. See [current core rules](core-0.2.3.en.md#formatter-and-optimization-modes).
