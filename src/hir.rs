@@ -76,6 +76,8 @@ pub enum Expr {
     FileStatus(FileStatus),
     Text(String),
     Local(LocalId),
+    RecordNew(usize, Vec<Expression>),
+    RecordField(LocalId, usize, usize),
     NewBuffer,
     Move(LocalId),
     NewList,

@@ -256,6 +256,8 @@ try {
             throw 'unexpected scalar record layout or ABI inventory'
         }
     }
+    $recordSource = Join-Path $examples 'records.nrn'
+    $null = Invoke-Checked record-values $compiler @('run', $recordSource) -Stdout "40`n44`n2.5`ntrue`n"
     $floatExe = Join-Path $outputs 'float.exe'
     $floatSource = Join-Path $interop 'float.nrn'
     $null = Invoke-Checked ffi-build-float $compiler @('build', $floatSource, '-o', $floatExe, '--library', $library)

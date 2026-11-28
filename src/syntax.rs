@@ -8,7 +8,7 @@ mod parser;
 
 pub use alias::AliasStyle;
 pub use ast::{
-    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, Unit,
+    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, TypeRef, Unit,
 };
 pub use format::format;
 pub use parser::parse;

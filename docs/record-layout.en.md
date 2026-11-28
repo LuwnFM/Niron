@@ -1,4 +1,4 @@
-# Scalar record layout preview (development)
+# Scalar record values and layout (development)
 
 [Русский](record-layout.ru.md) · [ABI inventory](abi.en.md)
 
@@ -10,7 +10,7 @@ struct Sample
     done Bool
 ```
 
-Run `niron abi examples/record-layout.nrn --target windows-x64` or select linux-x64. Both current targets use the same scalar storage model. The checked report includes record name, size, alignment and ordered fields with canonical type, byte offset, size and alignment. This is a declaration and layout checkpoint, not a fully implemented value type or a C struct import/export contract.
+Run `niron abi examples/record-layout.nrn --target windows-x64` or select linux-x64. Both current targets use the same scalar storage model. The checked report includes record name, size, alignment and ordered fields with canonical type, byte offset, size and alignment. Scalar records also support internal value operations, but the layout is not a C struct import/export contract.
 
 | Field | Offset | Size | Alignment |
 | --- | ---: | ---: | ---: |
@@ -21,6 +21,12 @@ Run `niron abi examples/record-layout.nrn --target windows-x64` or select linux-
 
 Size is 32 bytes including tail padding; alignment is 8. The compiler preserves field order, rounds each field offset to its alignment, rounds final size to maximum field alignment and checks all arithmetic for overflow. Storage classification is shared with native lowering; layout does not depend on the host Rust struct representation or Cranelift. No packed fields or implicit reordering.
 
-The preview accepts nonempty top-level struct declarations with Integer/Int, Boolean/Bool and Float64 fields. Field names must be distinct; record names must be distinct across the project and may not collide with built-in types. E100 identifies duplicate names; E121 identifies unsupported field types and layout overflow. Struct is a reserved keyword. Module-scoped record types, nested records, owned fields, construction, field access, assignment, function passing/return, methods and foreign aggregate arguments are not supported. The formatter normalizes field type aliases only in the type position. Executable programs still need main; the ABI report can check declaration-only sources.
+The preview accepts nonempty top-level struct declarations with Integer/Int, Boolean/Bool and Float64 fields. Field names must be distinct; record names must be distinct across the project and may not collide with built-in types. E100 identifies duplicate names; E121 identifies unsupported field types and layout overflow. Struct is a reserved keyword. Module-scoped record types, nested records, owned fields, individual field mutation, methods and foreign aggregate arguments are not supported. The formatter normalizes field type aliases only in the type position. Executable programs still need main; the ABI report can check declaration-only sources.
 
-Next acceptance criteria: represent records as semantic types, resolve names by module, define initialization and field access, implement scalar copying, then owned fields and cleanup; validate C-facing layouts and call conventions separately. Keep checked layout shared between future backends rather than duplicate it.
+Next acceptance criteria: resolve names by module, then implement owned fields and cleanup; validate C-facing layouts and call conventions separately. Keep checked layout shared between future backends rather than duplicate it.
+
+## Value operations
+
+See [the runnable example](../examples/records.nrn). Construction uses the record name with positional arguments in field declaration order. Local values can be bound using let or var, copied into another binding or assigned as whole values to var. Read a scalar field through a local or parameter with `value.field`. Function parameters are immutable; a record can be returned from a function. Construction checks arity and field types. No implicit conversion, record equality, field assignment, arbitrary expression projection or record borrowing is provided. Record names also cannot conflict with a function or built-in anywhere in the project.
+
+The native backend uses aligned stack slots, field-by-field copies for bindings/assignments and caller-owned return storage passed by an internal hidden pointer. Read-only parameters may reference caller storage during the call; no record storage reference escapes into source-level values. No heap allocation is required for these scalar records. Padding is not observable or serialized. The internal call convention is not an exported C ABI. Record size must fit signed 32-bit offsets. These rules are experimental.

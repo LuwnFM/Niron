@@ -1,0 +1,21 @@
+struct Sample
+    active Bool
+    count Int
+    ratio Float64
+
+fn make(n Int) returns Sample
+    return Sample(true, n, 2.5)
+
+fn adjust(s Sample) returns Sample
+    return Sample(s.active, s.count + 1, s.ratio)
+
+fn main
+    var first = make(40)
+    let second = first
+    first = adjust(first)
+    for i from 0 to 3
+        first = adjust(first)
+    print(second.count)
+    print(first.count)
+    print(first.ratio)
+    print(first.active)

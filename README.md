@@ -340,7 +340,7 @@ Niron has its own line-oriented lexer, indentation parser, AST, type/resource ch
 
 ### Development ABI inventory
 
-`niron abi interface.nrn --target windows-x64` emits the checked scalar C ABI imports as versioned JSON, without linking or requiring main. `niron run main.nrn --library fixture.o` accepts explicit link inputs. See [ABI contract](docs/abi.en.md). The same command reports experimental scalar `struct` declarations with field offsets, size and alignment. [Record layout preview](docs/record-layout.en.md). Record values, field access, methods and aggregate FFI are not implemented. These are development-branch additions; release notes identify published versions.
+`niron abi interface.nrn --target windows-x64` emits the checked scalar C ABI imports as versioned JSON, without linking or requiring main. `niron run main.nrn --library fixture.o` accepts explicit link inputs. See [ABI contract](docs/abi.en.md). The same command reports experimental scalar `struct` declarations with field offsets, size and alignment. [Record layout preview](docs/record-layout.en.md). Scalar record construction, field reading, whole-value copies and internal function arguments/results are implemented in this development checkpoint. Field mutation, owned fields, methods and aggregate FFI remain planned. These are development-branch additions; release notes identify published versions.
 
 ### Core-first priorities
 

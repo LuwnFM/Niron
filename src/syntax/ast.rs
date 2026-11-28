@@ -9,6 +9,7 @@ pub enum Type {
     IntList,
     Float64,
     FileStatus,
+    Record(usize),
     Void,
 }
 
@@ -43,6 +44,7 @@ impl Type {
             Self::IntList => "IntList",
             Self::Float64 => "Float64",
             Self::FileStatus => "FileStatus",
+            Self::Record(_) => "record",
             Self::Void => "no value",
         }
     }
@@ -101,6 +103,11 @@ pub struct Import {
     pub alias_span: Span,
 }
 
+pub enum TypeRef {
+    Builtin(Type),
+    Named(String, Span),
+}
+
 pub struct Function {
     pub public: bool,
     pub test: bool,
@@ -108,14 +115,14 @@ pub struct Function {
     pub span: Span,
     pub end_line: usize,
     pub parameters: Vec<Parameter>,
-    pub result: Type,
+    pub result: TypeRef,
     pub body: Option<Vec<Statement>>,
 }
 
 pub struct Parameter {
     pub name: String,
     pub span: Span,
-    pub ty: Type,
+    pub ty: TypeRef,
     pub borrowed: bool,
 }
 

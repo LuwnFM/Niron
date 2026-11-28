@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use cranelift_codegen::ir::{
-    AbiParam, Block as MachineBlock, InstBuilder, Type as MachineType, Value,
+    AbiParam, Block as MachineBlock, InstBuilder, MemFlags, StackSlotData, StackSlotKind,
+    Type as MachineType, Value,
     condcodes::{FloatCC, IntCC},
     types::{F64, I8, I64},
 };
@@ -17,7 +18,7 @@ use crate::hir::{
     Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Program,
     Statement,
 };
-use crate::layout::Storage;
+use crate::layout::{RecordLayout, Storage};
 use crate::syntax::{Operator, Type};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -222,13 +223,16 @@ pub fn object(
             FunctionBody::Defined(_) => (format!("niron_function_{index}"), Linkage::Local),
         };
         let mut signature = module.make_signature();
+        if matches!(function.result, Type::Record(_)) {
+            signature.params.push(AbiParam::new(pointer));
+        }
         signature.params.extend(
             function
                 .parameters
                 .iter()
                 .map(|&ty| AbiParam::new(value_type(ty, pointer))),
         );
-        if function.result != Type::Void {
+        if function.result != Type::Void && !matches!(function.result, Type::Record(_)) {
             signature
                 .returns
                 .push(AbiParam::new(value_type(function.result, pointer)));
@@ -274,9 +278,17 @@ pub fn object(
             .iter()
             .map(|&ty| builder.declare_var(value_type(ty, pointer)))
             .collect();
+        let return_area = matches!(function.result, Type::Record(_))
+            .then(|| builder.block_params(entry)[0]);
         for (index, variable) in variables.iter().take(function.parameters.len()).enumerate() {
-            let value = builder.block_params(entry)[index];
+            let value = builder.block_params(entry)[index + usize::from(return_area.is_some())];
             builder.def_var(*variable, value);
+        }
+        for (&variable, &ty) in variables.iter().zip(&function.locals).skip(function.parameters.len()) {
+            if let Type::Record(id) = ty {
+                let address = record_slot(&mut builder, pointer, &program.records[id]);
+                builder.def_var(variable, address);
+            }
         }
         let mut generator = Generator {
             builder,
@@ -292,6 +304,8 @@ pub fn object(
                 })
                 .collect(),
             functions: &ids,
+            records: &program.records,
+            return_area,
             runtime: &runtime,
             strings: &mut strings,
             loops: Vec::new(),
@@ -314,6 +328,15 @@ fn define(module: &mut ObjectModule, id: FuncId, context: &mut Context) -> Backe
     Ok(())
 }
 
+fn record_slot(builder: &mut FunctionBuilder<'_>, pointer: MachineType, record: &RecordLayout) -> Value {
+    let slot = builder.create_sized_stack_slot(StackSlotData::new(
+        StackSlotKind::ExplicitSlot,
+        record.size as u32,
+        record.alignment.trailing_zeros() as u8,
+    ));
+    builder.ins().stack_addr(pointer, slot, 0)
+}
+
 struct LoopTargets {
     next: MachineBlock,
     exit: MachineBlock,
@@ -327,6 +350,8 @@ struct Generator<'a, 'ir> {
     variables: Vec<Variable>,
     active_owners: Vec<(usize, Type)>,
     functions: &'a [FuncId],
+    records: &'a [RecordLayout],
+    return_area: Option<Value>,
     runtime: &'a [FuncId],
     strings: &'a mut HashMap<String, DataId>,
     loops: Vec<LoopTargets>,
@@ -338,8 +363,14 @@ impl Generator<'_, '_> {
         for statement in &block.statements {
             match statement {
                 Statement::Store(local, value) => {
-                    let value = self.value(value)?;
-                    self.builder.def_var(self.variables[*local], value);
+                    let saved = self.value(value)?;
+                    let variable = self.variables[*local];
+                    if let Type::Record(id) = value.ty {
+                        let destination = self.builder.use_var(variable);
+                        self.copy_record(id, saved, destination);
+                    } else {
+                        self.builder.def_var(variable, saved);
+                    }
                 }
                 Statement::Own(local, value) => {
                     let saved = self.value(value)?;
@@ -469,9 +500,16 @@ impl Generator<'_, '_> {
                 }
                 Statement::Return(value) => {
                     if let Some(value) = value {
-                        let value = self.value(value)?;
-                        self.drop_owners(0);
-                        self.builder.ins().return_(&[value]);
+                        let saved = self.value(value)?;
+                        if let Type::Record(id) = value.ty {
+                            let destination = self.return_area.expect("record return area");
+                            self.copy_record(id, saved, destination);
+                            self.drop_owners(0);
+                            self.builder.ins().return_(&[]);
+                        } else {
+                            self.drop_owners(0);
+                            self.builder.ins().return_(&[saved]);
+                        }
                     } else {
                         self.drop_owners(0);
                         self.builder.ins().return_(&[]);
@@ -484,6 +522,24 @@ impl Generator<'_, '_> {
         }
         self.active_owners.truncate(scope);
         Ok(())
+    }
+
+    fn copy_record(&mut self, id: usize, source: Value, destination: Value) {
+        let pointer = self.module.target_config().pointer_type();
+        for field in &self.records[id].fields {
+            let value = self.builder.ins().load(
+                value_type(field.kind, pointer),
+                MemFlags::new(),
+                source,
+                field.offset as i32,
+            );
+            self.builder.ins().store(
+                MemFlags::new(),
+                value,
+                destination,
+                field.offset as i32,
+            );
+        }
     }
 
     fn drop_owners(&mut self, from: usize) {
@@ -531,6 +587,30 @@ impl Generator<'_, '_> {
                 }
                 value
             }
+            Expr::RecordNew(id, fields) => {
+                let pointer = self.module.target_config().pointer_type();
+                let address = record_slot(&mut self.builder, pointer, &self.records[*id]);
+                for (index, expression) in fields.iter().enumerate() {
+                    let value = self.value(expression)?;
+                    self.builder.ins().store(
+                        MemFlags::new(),
+                        value,
+                        address,
+                        self.records[*id].fields[index].offset as i32,
+                    );
+                }
+                address
+            }
+            Expr::RecordField(local, id, field) => {
+                let address = self.builder.use_var(self.variables[*local]);
+                let pointer = self.module.target_config().pointer_type();
+                self.builder.ins().load(
+                    value_type(expression.ty, pointer),
+                    MemFlags::new(),
+                    address,
+                    self.records[*id].fields[*field].offset as i32,
+                )
+            }
             Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
             Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),
             Expr::NewList => self.runtime_value(Runtime::ListNew, &[]),
@@ -544,10 +624,17 @@ impl Generator<'_, '_> {
                 value
             }
             Expr::Call(id, arguments) => {
-                let arguments = arguments
+                let mut arguments = arguments
                     .iter()
                     .map(|arg| self.value(arg))
                     .collect::<BackendResult<Vec<_>>>()?;
+                if let Type::Record(record) = expression.ty {
+                    let pointer = self.module.target_config().pointer_type();
+                    let address = record_slot(&mut self.builder, pointer, &self.records[record]);
+                    arguments.insert(0, address);
+                    self.call(self.functions[*id], &arguments);
+                    return Ok(Some(address));
+                }
                 return Ok(self.call(self.functions[*id], &arguments));
             }
             Expr::Print(value) => {
@@ -557,7 +644,7 @@ impl Generator<'_, '_> {
                     Type::Boolean => Runtime::PrintBoolean,
                     Type::Text => Runtime::PrintText,
                     Type::FileStatus => Runtime::PrintFileStatus,
-                    Type::Void | Type::Buffer | Type::IntList => {
+                    Type::Void | Type::Buffer | Type::IntList | Type::Record(_) => {
                         unreachable!("the checker requires a printable value")
                     }
                 };

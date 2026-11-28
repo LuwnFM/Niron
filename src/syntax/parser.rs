@@ -3,7 +3,7 @@ use crate::diagnostic::{Diagnostic, Span};
 use super::alias::Alias;
 use super::lexer::{Kind, Line, Token, at, lex};
 use super::{
-    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, Unit,
+    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, TypeRef, Unit,
 };
 
 pub(super) fn reserved(word: &str) -> bool {
@@ -108,6 +108,14 @@ impl<'a> Tokens<'a> {
         Err(self.expected(
             "expected Integer (Int), Boolean (Bool), Text, Buffer, IntList, Float64 or FileStatus",
         ))
+    }
+
+    fn type_ref(&mut self) -> Result<TypeRef, Diagnostic> {
+        if matches!(self.peek(), Some(Kind::Word(name)) if Type::from_name(name).is_some()) {
+            return Ok(TypeRef::Builtin(self.ty()?));
+        }
+        let (name, span) = self.identifier()?;
+        Ok(TypeRef::Named(name, span))
     }
 
     fn finish(&self) -> Result<(), Diagnostic> {
@@ -429,7 +437,7 @@ impl Parser<'_> {
             loop {
                 let (name, span) = tokens.identifier()?;
                 let borrowed = tokens.word("borrow");
-                let ty = tokens.ty()?;
+                let ty = tokens.type_ref()?;
                 parameters.push(Parameter {
                     name,
                     span,
@@ -443,9 +451,9 @@ impl Parser<'_> {
             }
         }
         let result = if tokens.word("returns") {
-            tokens.ty()?
+            tokens.type_ref()?
         } else {
-            Type::Void
+            TypeRef::Builtin(Type::Void)
         };
         tokens.finish()?;
         let body = if external {

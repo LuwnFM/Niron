@@ -20,7 +20,7 @@ impl Storage {
             Type::Integer => Some(Self::Integer64),
             Type::Float64 => Some(Self::Float64),
             Type::Boolean | Type::FileStatus => Some(Self::Byte),
-            Type::Text | Type::Buffer | Type::IntList => Some(Self::Pointer),
+            Type::Text | Type::Buffer | Type::IntList | Type::Record(_) => Some(Self::Pointer),
             Type::Void => None,
         }
     }
@@ -35,17 +35,19 @@ impl Storage {
 
 #[derive(Serialize)]
 pub struct RecordLayout {
-    name: String,
-    size: u64,
-    alignment: u64,
-    fields: Vec<FieldLayout>,
+    pub name: String,
+    pub size: u64,
+    pub alignment: u64,
+    pub fields: Vec<FieldLayout>,
 }
 
 #[derive(Serialize)]
-struct FieldLayout {
-    name: String,
+pub struct FieldLayout {
+    pub name: String,
     ty: &'static str,
-    offset: u64,
+    #[serde(skip)]
+    pub kind: Type,
+    pub offset: u64,
     size: u64,
     alignment: u64,
 }
@@ -91,6 +93,7 @@ fn record_layout(record: &Record) -> Result<RecordLayout, Diagnostic> {
         fields.push(FieldLayout {
             name: field.name.clone(),
             ty: field.ty.name(),
+            kind: field.ty,
             offset,
             size,
             alignment: field_alignment,
@@ -98,9 +101,13 @@ fn record_layout(record: &Record) -> Result<RecordLayout, Diagnostic> {
         offset = offset.checked_add(size).ok_or_else(overflow)?;
         alignment = alignment.max(field_alignment);
     }
+    let size = align_up(offset, alignment).ok_or_else(overflow)?;
+    if size > i32::MAX as u64 {
+        return Err(overflow());
+    }
     Ok(RecordLayout {
         name: record.name.clone(),
-        size: align_up(offset, alignment).ok_or_else(overflow)?,
+        size,
         alignment,
         fields,
     })

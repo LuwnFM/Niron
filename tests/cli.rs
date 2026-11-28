@@ -1587,7 +1587,7 @@ fn scalar_record_layout_preview_checks_padding_aliases_and_modules() {
 }
 
 #[test]
-fn rejects_invalid_record_layouts_and_unimplemented_record_values() {
+fn rejects_invalid_record_layouts_and_constructor_types() {
     for (source, code) in [
         (
             "struct Sample\n    name Text\nfn main\n    print(0)\n",
@@ -1603,9 +1603,58 @@ fn rejects_invalid_record_layouts_and_unimplemented_record_values() {
             "E100",
         ),
         (
-            "struct Sample\n    x Int\nfn main\n    let x = Sample(1)\n",
-            "E102",
+            "struct Sample\n    x Int\nfn main\n    let x = Sample(false)\n",
+            "E103",
         ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+
+#[test]
+fn scalar_record_values_copy_and_return_across_calls() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("records.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "fn make(n Int) returns Sample\n",
+            "    return Sample(true, n, 2.5)\n",
+            "fn adjust(s Sample) returns Sample\n",
+            "    return Sample(s.active, s.count + 1, s.ratio)\n",
+            "fn main\n",
+            "    var first = make(40)\n",
+            "    let second = first\n",
+            "    first = adjust(first)\n",
+            "    for i from 0 to 3\n",
+            "        first = adjust(first)\n",
+            "    print(second.count)\n",
+            "    print(first.count)\n",
+            "    print(first.ratio)\n",
+            "    print(first.active)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n44\n2.5\ntrue\n");
+}
+
+#[test]
+fn scalar_records_reject_type_errors_and_foreign_aggregate_arguments() {
+    for (source, code) in [
+        ("struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.nope)\n", "E102"),
+        ("struct A\n    x Int\nfn main\n    print(A(1))\n", "E103"),
+        ("struct A\n    x Int\nextern fn external(a A)\nfn main\n    print(0)\n", "E110"),
+        ("struct A\n    x Int\nfn main\n    let a = A()\n", "E104"),
+        ("struct A\n    x Int\nstruct B\n    x Int\nfn main\n    var a = A(1)\n    a = B(2)\n", "E103"),
     ] {
         let (output, json) = check(source);
         assert_eq!(output.status.code(), Some(1), "{source}: {json}");

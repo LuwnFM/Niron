@@ -5,6 +5,7 @@ use crate::hir::{
     Block, Expr, Expression, FileOperation, FileStatus, Function, FunctionBody, FunctionId,
     LengthKind, ListOperation, LocalId, Program, Statement, TestCase,
 };
+use crate::layout::RecordLayout;
 use crate::source::Imports;
 use crate::syntax::{self, Operator, Type};
 
@@ -60,9 +61,34 @@ struct Symbols<'a> {
     declarations: Vec<HashMap<&'a str, FunctionId>>,
     imports: &'a [Imports],
     explicit_count: usize,
+    records: &'a [RecordLayout],
+    signatures: Vec<Signature>,
+}
+
+struct Signature {
+    parameters: Vec<Type>,
+    result: Type,
+}
+
+fn resolve_type(reference: &syntax::TypeRef, records: &[RecordLayout]) -> Result<Type, Diagnostic> {
+    match reference {
+        syntax::TypeRef::Builtin(ty) => Ok(*ty),
+        syntax::TypeRef::Named(name, span) => records
+            .iter()
+            .position(|record| record.name == *name)
+            .map(Type::Record)
+            .ok_or_else(|| Diagnostic::new("E103", *span, format!("unknown type '{name}'"))),
+    }
 }
 
 impl Symbols<'_> {
+    fn type_name(&self, ty: Type) -> &str {
+        match ty {
+            Type::Record(id) => &self.records[id].name,
+            _ => ty.name(),
+        }
+    }
+
     fn scope(&self, file: usize) -> usize {
         if file < self.explicit_count { 0 } else { file }
     }
@@ -112,11 +138,36 @@ pub fn check(
     explicit_count: usize,
     mode: CheckMode,
 ) -> Result<Program, Diagnostic> {
+    let layouts = crate::layout::check(records)?;
+    for record in records {
+        if builtin(&record.name) || functions.iter().any(|function| function.name == record.name) {
+            return Err(Diagnostic::new(
+                "E100",
+                record.span,
+                "record name conflicts with a function or built-in",
+            ));
+        }
+    }
+    let signatures = functions
+        .iter()
+        .map(|function| {
+            Ok(Signature {
+                parameters: function
+                    .parameters
+                    .iter()
+                    .map(|parameter| resolve_type(&parameter.ty, &layouts))
+                    .collect::<Result<Vec<_>, _>>()?,
+                result: resolve_type(&function.result, &layouts)?,
+            })
+        })
+        .collect::<Result<Vec<_>, Diagnostic>>()?;
     let mut symbols = Symbols {
         definitions: functions,
         declarations: vec![HashMap::new(); imports.len()],
         imports,
         explicit_count,
+        records: &layouts,
+        signatures,
     };
     let mut external_symbols = HashMap::new();
     for (id, function) in functions.iter().enumerate() {
@@ -180,7 +231,7 @@ pub fn check(
     }
     if let Some(id) = entry {
         let main = functions[id];
-        if main.body.is_none() || !main.parameters.is_empty() || main.result != Type::Void {
+        if main.body.is_none() || !main.parameters.is_empty() || symbols.signatures[id].result != Type::Void {
             return Err(Diagnostic::new(
                 "E101",
                 main.span,
@@ -195,7 +246,7 @@ pub fn check(
         .enumerate()
         .filter(|(_, function)| function.test)
     {
-        if !function.parameters.is_empty() || function.result != Type::Void {
+        if !function.parameters.is_empty() || symbols.signatures[id].result != Type::Void {
             return Err(Diagnostic::new(
                 "E118",
                 function.span,
@@ -215,11 +266,12 @@ pub fn check(
 
     let checked = functions
         .iter()
-        .map(|function| {
+        .enumerate()
+        .map(|(id, function)| {
             Checker {
                 symbols: &symbols,
                 file: function.span.file,
-                result: function.result,
+                result: symbols.signatures[id].result,
                 scopes: vec![HashMap::new()],
                 locals: Vec::new(),
                 moved: Vec::new(),
@@ -227,11 +279,11 @@ pub fn check(
                 active_borrows: Vec::new(),
                 loop_entries: Vec::new(),
             }
-            .function(function)
+            .function(function, &symbols.signatures[id])
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Program {
-        records: crate::layout::check(records)?,
+        records: layouts,
         functions: checked,
         entry,
         tests,
@@ -239,10 +291,14 @@ pub fn check(
 }
 
 impl<'a> Checker<'a> {
-    fn function(mut self, function: &'a syntax::Function) -> Result<Function, Diagnostic> {
+    fn function(
+        mut self,
+        function: &'a syntax::Function,
+        signature: &Signature,
+    ) -> Result<Function, Diagnostic> {
         let mut parameters = Vec::new();
-        for parameter in &function.parameters {
-            let id = self.declare(&parameter.name, parameter.span, parameter.ty, false)?;
+        for (parameter, &ty) in function.parameters.iter().zip(&signature.parameters) {
+            let id = self.declare(&parameter.name, parameter.span, ty, false)?;
             if parameter.borrowed {
                 if function.body.is_none() {
                     return Err(Diagnostic::new(
@@ -251,7 +307,7 @@ impl<'a> Checker<'a> {
                         "external functions cannot borrow Niron resources",
                     ));
                 }
-                if !parameter.ty.unique() {
+                if !ty.unique() {
                     return Err(Diagnostic::new(
                         "E119",
                         parameter.span,
@@ -260,7 +316,7 @@ impl<'a> Checker<'a> {
                 }
                 self.borrowed_parameters.push(id);
             }
-            parameters.push(parameter.ty);
+            parameters.push(ty);
         }
         let Some(statements) = &function.body else {
             if function.name.starts_with("niron_") {
@@ -297,7 +353,7 @@ impl<'a> Checker<'a> {
                 format!(
                     "'{}' must return {} on every path",
                     function.name,
-                    self.result.name()
+                    self.symbols.type_name(self.result)
                 ),
             )
             .help("Add a return after the conditional or return from both branches."));
@@ -533,7 +589,7 @@ impl<'a> Checker<'a> {
                         return Err(Diagnostic::new(
                             "E106",
                             *span,
-                            format!("expected a return value of type {}", ty.name()),
+                            format!("expected a return value of type {}", self.symbols.type_name(ty)),
                         ));
                     }
                 };
@@ -549,7 +605,11 @@ impl<'a> Checker<'a> {
             return Err(Diagnostic::new(
                 "E103",
                 source.span,
-                format!("expected {}, found {}", ty.name(), value.ty.name()),
+                format!(
+                    "expected {}, found {}",
+                    self.symbols.type_name(ty),
+                    self.symbols.type_name(value.ty)
+                ),
             ));
         }
         Ok(value)
@@ -614,6 +674,21 @@ impl<'a> Checker<'a> {
             }
             Parsed::Call(name, values) => return self.call(name, values, source.span),
             Parsed::QualifiedValue(namespace, name) => {
+                if let Some(local) = self.local(namespace)
+                    && let Type::Record(id) = local.ty
+                {
+                    let record = &self.symbols.records[id];
+                    let field = record.fields.iter().position(|field| field.name == *name)
+                        .ok_or_else(|| Diagnostic::new(
+                            "E102",
+                            source.span,
+                            format!("record '{}' has no field '{name}'", record.name),
+                        ))?;
+                    return Ok(Expression {
+                        ty: record.fields[field].kind,
+                        kind: Expr::RecordField(local.id, id, field),
+                    });
+                }
                 let status = match (namespace.as_str(), name.as_str()) {
                     ("FileStatus", "ok") => FileStatus::Ok,
                     ("FileStatus", "not_found") => FileStatus::NotFound,
@@ -937,9 +1012,25 @@ impl<'a> Checker<'a> {
                     "a collection owner cannot be printed",
                 ));
             }
+            if matches!(value.ty, Type::Record(_)) {
+                return Err(Diagnostic::new("E103", values[0].span, "print record fields individually"));
+            }
             return Ok(Expression {
                 ty: Type::Void,
                 kind: Expr::Print(Box::new(value)),
+            });
+        }
+        if let Some(id) = self.symbols.records.iter().position(|record| record.name == name) {
+            let record = &self.symbols.records[id];
+            Self::arity(name, values, record.fields.len(), span)?;
+            let fields = values
+                .iter()
+                .zip(&record.fields)
+                .map(|(value, field)| self.expect(value, field.kind))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(Expression {
+                ty: Type::Record(id),
+                kind: Expr::RecordNew(id, fields),
             });
         }
         let id = self
@@ -957,6 +1048,7 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> Result<Expression, Diagnostic> {
         let definition = self.symbols.definitions[id];
+        let signature = &self.symbols.signatures[id];
         if definition.test {
             return Err(
                 Diagnostic::new("E118", span, "tests are run with 'niron test'")
@@ -977,7 +1069,7 @@ impl<'a> Checker<'a> {
         }
         let scope = self.active_borrows.len();
         let mut arguments = Vec::with_capacity(values.len());
-        for (value, parameter) in values.iter().zip(&definition.parameters) {
+        for ((value, parameter), &ty) in values.iter().zip(&definition.parameters).zip(&signature.parameters) {
             if parameter.borrowed {
                 let owner = match &value.kind {
                     syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => owner,
@@ -994,13 +1086,13 @@ impl<'a> Checker<'a> {
                 let local = self
                     .local(owner)
                     .ok_or_else(|| unknown(value.span, owner))?;
-                if local.ty != parameter.ty {
+                if local.ty != ty {
                     return Err(Diagnostic::new(
                         "E103",
                         value.span,
                         format!(
                             "expected {}, found {}",
-                            parameter.ty.name(),
+                            self.symbols.type_name(ty),
                             local.ty.name()
                         ),
                     )
@@ -1013,12 +1105,12 @@ impl<'a> Checker<'a> {
                     kind: Expr::Borrow(local.id),
                 });
             } else {
-                arguments.push(self.expect(value, parameter.ty)?);
+                arguments.push(self.expect(value, ty)?);
             }
         }
         self.active_borrows.truncate(scope);
         Ok(Expression {
-            ty: definition.result,
+            ty: signature.result,
             kind: Expr::Call(id, arguments),
         })
     }
