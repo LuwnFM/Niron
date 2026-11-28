@@ -256,6 +256,8 @@ try {
             throw 'unexpected scalar record layout or ABI inventory'
         }
     }
+    $nestedSource = Join-Path $examples 'nested-records.nrn'
+    $null = Invoke-Checked record-nested $compiler @('run', $nestedSource) -Stdout "40`n41`n42`n"
     $recordSource = Join-Path $examples 'records.nrn'
     $null = Invoke-Checked record-values $compiler @('run', $recordSource) -Stdout "40`n44`n2.5`ntrue`n"
     $floatExe = Join-Path $outputs 'float.exe'

@@ -744,7 +744,10 @@ impl<'a> Checker<'a> {
                     });
                 }
                 if fields.len() != 1 {
-                    return Err(unknown(source.span, &format!("{namespace}.{}", fields.join("."))));
+                    return Err(unknown(
+                        source.span,
+                        &format!("{namespace}.{}", fields.join(".")),
+                    ));
                 }
                 let name = &fields[0];
                 let status = match (namespace.as_str(), name.as_str()) {

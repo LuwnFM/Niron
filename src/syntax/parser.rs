@@ -356,8 +356,10 @@ impl Parser<'_> {
                     }
                 } else {
                     let member = tokens.member()?;
-                    if member.is_some() && tokens.peek() != Some(&Kind::Open) {
-                        let fields = tokens.field_path(member.expect("a field path has a first field"))?;
+                    if let Some(first) = &member
+                        && tokens.peek() != Some(&Kind::Open)
+                    {
+                        let fields = tokens.field_path(first.clone())?;
                         tokens.required(Kind::Assign, "expected '=' after the field path")?;
                         Statement::AssignField {
                             name,

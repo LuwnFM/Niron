@@ -1,0 +1,24 @@
+struct Outer
+    active Bool
+    inner Inner
+    other Inner
+
+struct Inner
+    count Int
+    flag Bool
+
+fn increment(value Outer) returns Outer
+    var result = value
+    result.inner.count = result.inner.count + 1
+    return result
+
+fn main
+    var a = Outer(true, Inner(40, false), Inner(8, true))
+    let original = a
+    a = increment(a)
+    a.other = a.inner
+    a.inner.count = 42
+    let inner = a.inner
+    print(original.inner.count)
+    print(a.other.count)
+    print(inner.count)

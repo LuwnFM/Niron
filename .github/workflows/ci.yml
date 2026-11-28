@@ -48,7 +48,7 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           printf '#!/bin/sh\nexec cc -fsanitize=address,undefined -fno-omit-frame-pointer "$@"\n' > "$tmp/cc"
           chmod +x "$tmp/cc"
-          for example in buffers ownership core borrow loops records; do
+          for example in buffers ownership core borrow loops records nested-records; do
             CC="$tmp/cc" cargo run --locked -- build "examples/$example.nrn" -o "$tmp/$example"
             ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$tmp/$example" > "$tmp/actual"
             case "$example" in
@@ -57,6 +57,7 @@ jobs:
               borrow) printf '42\n' ;;
               loops) printf '8\n4\n' ;;
               records) printf '40\n44\n2.5\ntrue\n' ;;
+              nested-records) printf '40\n41\n42\n' ;;
               core) printf 'Привет, мир🌿!!!\n15\n27\n42\n0.75\n' ;;
             esac > "$tmp/expected"
             diff -u "$tmp/expected" "$tmp/actual"
@@ -249,7 +250,7 @@ jobs:
                   "examples/control.nrn", "examples/turing.niron", "examples/buffers.nrn",
                   "examples/ownership.nrn", "examples/files.nrn",
                   "examples/core.nrn", "examples/core-tests.nrn", "examples/borrow.nrn", "examples/loops.nrn",
-                  "examples/benchmark.nrn", "examples/record-layout.nrn", "examples/records.nrn",
+                  "examples/benchmark.nrn", "examples/record-layout.nrn", "examples/records.nrn", "examples/nested-records.nrn",
                   "docs/record-layout.en.md", "docs/record-layout.ru.md",
                   "docs/core-0.2.3.en.md", "docs/core-0.2.3.ru.md",
                    "examples/interop/float.nrn", "docs/core-0.2.2.en.md", "docs/core-0.2.2.ru.md",

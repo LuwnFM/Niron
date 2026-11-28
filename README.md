@@ -660,3 +660,5 @@ English is the primary public documentation language. Russian remains supported.
 ## Release validation
 
 Windows and Linux CI checks native execution, compiler diagnostics, resource cleanup and interoperability. Windows package self-checks are separate from Rust integration tests. See [the latest release](https://github.com/LuwnFM/Niron/releases/latest) and the release notes linked at the top for version-specific verification; historical results are recorded in the release notes. The computational-universality argument concerns idealized semantics, not infinite physical memory.
+
+Development checkpoint: inline nested scalar records support forward type references, nested field paths and value copies. See [record layout](docs/record-layout.en.md). Owned fields and module-scoped record types remain planned.

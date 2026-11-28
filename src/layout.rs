@@ -103,7 +103,12 @@ fn record_layout(
             if leaves.len() + nested.leaves.len() > MAX_RECORD_LEAVES {
                 return Err(overflow());
             }
-            leaves.extend(nested.leaves.iter().map(|&(ty, relative)| (ty, offset + relative)));
+            leaves.extend(
+                nested
+                    .leaves
+                    .iter()
+                    .map(|&(ty, relative)| (ty, offset + relative)),
+            );
         } else {
             if leaves.len() == MAX_RECORD_LEAVES {
                 return Err(overflow());
@@ -173,7 +178,11 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
                 .related(previous));
             }
             let kind = match &field.ty {
-                TypeRef::Builtin(ty) if matches!(ty, Type::Integer | Type::Boolean | Type::Float64) => *ty,
+                TypeRef::Builtin(ty)
+                    if matches!(ty, Type::Integer | Type::Boolean | Type::Float64) =>
+                {
+                    *ty
+                }
                 TypeRef::Named(name, span) => {
                     let &target = names.get(name.as_str()).ok_or_else(|| {
                         Diagnostic::new("E103", *span, format!("unknown type '{name}'"))
@@ -219,7 +228,10 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
             "record contains or depends on a recursive inline layout",
         ));
     }
-    Ok(layouts.into_iter().map(|layout| layout.expect("all layouts resolved")).collect())
+    Ok(layouts
+        .into_iter()
+        .map(|layout| layout.expect("all layouts resolved"))
+        .collect())
 }
 
 #[cfg(test)]
