@@ -43,12 +43,16 @@ pub fn report(program: &Program, target: Target) -> Value {
         })
         .collect::<Vec<_>>();
     imports.sort_unstable_by_key(|(symbol, _)| *symbol);
-    let imports = imports.into_iter().map(|(_, item)| item).collect::<Vec<_>>();
+    let imports = imports
+        .into_iter()
+        .map(|(_, item)| item)
+        .collect::<Vec<_>>();
     json!({
         "ok": true,
         "schema_version": 1,
         "target": target_name,
         "calling_convention": calling_convention,
         "imports": imports,
+        "records": program.records,
     })
 }

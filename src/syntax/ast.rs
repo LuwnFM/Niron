@@ -79,6 +79,19 @@ impl Operator {
 pub struct Unit {
     pub imports: Vec<Import>,
     pub functions: Vec<Function>,
+    pub records: Vec<Record>,
+}
+
+pub struct Record {
+    pub name: String,
+    pub span: Span,
+    pub fields: Vec<Field>,
+}
+
+pub struct Field {
+    pub name: String,
+    pub span: Span,
+    pub ty: Type,
 }
 
 pub struct Import {

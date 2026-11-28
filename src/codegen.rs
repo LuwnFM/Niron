@@ -17,6 +17,7 @@ use crate::hir::{
     Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Program,
     Statement,
 };
+use crate::layout::Storage;
 use crate::syntax::{Operator, Type};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,12 +53,12 @@ impl Target {
 type BackendResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn value_type(ty: Type, pointer: MachineType) -> MachineType {
-    match ty {
-        Type::Integer => I64,
-        Type::Float64 => F64,
-        Type::Boolean | Type::FileStatus => I8,
-        Type::Text | Type::Buffer | Type::IntList => pointer,
-        Type::Void => unreachable!("void has no value representation"),
+    match Storage::of(ty) {
+        Some(Storage::Integer64) => I64,
+        Some(Storage::Float64) => F64,
+        Some(Storage::Byte) => I8,
+        Some(Storage::Pointer) => pointer,
+        None => unreachable!("void has no value representation"),
     }
 }
 

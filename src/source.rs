@@ -124,7 +124,7 @@ impl Project {
             }
             let mut active = HashMap::from([(root, None)]);
             let unit = self.parse(root)?;
-            definitions[root] = Some(unit.functions);
+            definitions[root] = Some((unit.functions, unit.records));
             let mut stack = vec![(root, unit.imports.into_iter())];
             while let Some((file, remaining)) = stack.last_mut() {
                 let Some(import) = remaining.next() else {
@@ -162,14 +162,23 @@ impl Project {
                 definitions.resize_with(self.files.len(), || None);
                 if definitions[target].is_none() {
                     let unit = self.parse(target)?;
-                    definitions[target] = Some(unit.functions);
+                    definitions[target] = Some((unit.functions, unit.records));
                     active.insert(target, Some(import.path_span));
                     stack.push((target, unit.imports.into_iter()));
                 }
             }
         }
-        let functions: Vec<_> = definitions.iter().flatten().flatten().collect();
-        semantics::check(&functions, &imports, self.explicit_count, mode)
+        let functions: Vec<_> = definitions
+            .iter()
+            .flatten()
+            .flat_map(|(functions, _)| functions)
+            .collect();
+        let records: Vec<_> = definitions
+            .iter()
+            .flatten()
+            .flat_map(|(_, records)| records)
+            .collect();
+        semantics::check(&functions, &records, &imports, self.explicit_count, mode)
     }
 
     pub fn contains_output(&self, output: &Path) -> bool {

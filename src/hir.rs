@@ -8,6 +8,7 @@ pub type FunctionId = usize;
 
 pub struct Program {
     pub functions: Vec<Function>,
+    pub records: Vec<crate::layout::RecordLayout>,
     pub entry: Option<FunctionId>,
     pub tests: Vec<TestCase>,
 }

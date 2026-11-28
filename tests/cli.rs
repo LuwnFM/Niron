@@ -1497,10 +1497,7 @@ fn abi_report_checks_interface_only_sources_and_normalizes_types() {
         ),
     )
     .unwrap();
-    for (target, convention) in [
-        ("windows-x64", "win64"),
-        ("linux-x64", "system-v-amd64"),
-    ] {
+    for (target, convention) in [("windows-x64", "win64"), ("linux-x64", "system-v-amd64")] {
         let output = compiler()
             .args(["abi", "--target", target])
             .arg(&source)
@@ -1515,6 +1512,7 @@ fn abi_report_checks_interface_only_sources_and_normalizes_types() {
                 "schema_version": 1,
                 "target": target,
                 "calling_convention": convention,
+                "records": [],
                 "imports": [
                     {"symbol": "alpha", "parameters": [{"niron": "Integer", "c": "int64_t"}],
                      "result": {"niron": "no value", "c": "void"}},
@@ -1535,5 +1533,85 @@ fn abi_report_checks_interface_only_sources_and_normalizes_types() {
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(report["diagnostics"][0]["code"], "E110");
+    }
+}
+
+#[test]
+fn scalar_record_layout_preview_checks_padding_aliases_and_modules() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("layout.nrn");
+    let module = directory.path().join("other.nrn");
+    std::fs::write(&module, "struct Flag\n    active Bool\n").unwrap();
+    std::fs::write(
+        &source,
+        concat!(
+            "import \"other.nrn\" as other\n",
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "    done Boolean\n",
+        ),
+    )
+    .unwrap();
+    for target in ["windows-x64", "linux-x64"] {
+        let output = compiler()
+            .args(["abi", "--target", target])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["records"][0]["name"], "Flag");
+        assert_eq!(report["records"][0]["size"], 1);
+        assert_eq!(
+            report["records"][1],
+            serde_json::json!({
+                "name": "Sample", "size": 32, "alignment": 8,
+                "fields": [
+                    {"name":"active", "ty":"Boolean", "offset":0, "size":1, "alignment":1},
+                    {"name":"count", "ty":"Integer", "offset":8, "size":8, "alignment":8},
+                    {"name":"ratio", "ty":"Float64", "offset":16, "size":8, "alignment":8},
+                    {"name":"done", "ty":"Boolean", "offset":24, "size":1, "alignment":1}
+                ]
+            })
+        );
+    }
+    let output = compiler()
+        .args(["format", "--style", "full"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("    count Integer\n"));
+}
+
+#[test]
+fn rejects_invalid_record_layouts_and_unimplemented_record_values() {
+    for (source, code) in [
+        (
+            "struct Sample\n    name Text\nfn main\n    print(0)\n",
+            "E121",
+        ),
+        (
+            "struct Sample\n    x Int\n    x Bool\nfn main\n    print(0)\n",
+            "E100",
+        ),
+        (
+            "struct Int\n    x Int\nfn main\n    print(0)\n",
+            "E100",
+        ),
+        (
+            "struct Sample\n    x Int\nstruct Sample\n    y Int\nfn main\n    print(0)\n",
+            "E100",
+        ),
+        (
+            "struct Sample\n    x Int\nfn main\n    let x = Sample(1)\n",
+            "E102",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }

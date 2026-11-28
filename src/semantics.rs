@@ -107,6 +107,7 @@ pub enum CheckMode {
 
 pub fn check(
     functions: &[&syntax::Function],
+    records: &[&syntax::Record],
     imports: &[Imports],
     explicit_count: usize,
     mode: CheckMode,
@@ -230,6 +231,7 @@ pub fn check(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Program {
+        records: crate::layout::check(records)?,
         functions: checked,
         entry,
         tests,

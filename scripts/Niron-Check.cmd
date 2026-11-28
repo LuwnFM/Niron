@@ -246,6 +246,16 @@ try {
     $null = Invoke-Checked ffi-unresolved $compiler @('build', $native, '-o', $nativeExe) -Exit 2 -StderrContains 'sample_add'
     $null = Invoke-Checked ffi-build $compiler @('build', $native, '-o', $nativeExe, '--library', $library)
     $null = Invoke-Checked ffi-rust $nativeExe -Stdout "42`n"
+    $layoutSource = Join-Path $examples 'record-layout.nrn'
+    $layoutReport = Invoke-Checked record-layout $compiler @('abi', $layoutSource, '--target', 'windows-x64')
+    if ($layoutReport) {
+        $interface = [IO.File]::ReadAllText($layoutReport, $utf8) | ConvertFrom-Json
+        if (-not $interface.ok -or $interface.records[0].size -ne 32 -or
+            $interface.records[0].alignment -ne 8 -or $interface.records[0].fields[1].offset -ne 8 -or
+            $interface.imports[0].symbol -cne 'sample_mix') {
+            throw 'unexpected scalar record layout or ABI inventory'
+        }
+    }
     $floatExe = Join-Path $outputs 'float.exe'
     $floatSource = Join-Path $interop 'float.nrn'
     $null = Invoke-Checked ffi-build-float $compiler @('build', $floatSource, '-o', $floatExe, '--library', $library)

@@ -2,7 +2,9 @@ use crate::diagnostic::{Diagnostic, Span};
 
 use super::alias::Alias;
 use super::lexer::{Kind, Line, Token, at, lex};
-use super::{Expr, Expression, Function, Import, Operator, Parameter, Statement, Type, Unit};
+use super::{
+    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type, Unit,
+};
 
 pub(super) fn reserved(word: &str) -> bool {
     matches!(
@@ -18,6 +20,7 @@ pub(super) fn reserved(word: &str) -> bool {
             | "for"
             | "break"
             | "continue"
+            | "struct"
             | "return"
             | "returns"
             | "true"
@@ -381,6 +384,32 @@ impl Parser<'_> {
         })
     }
 
+    fn record(&mut self) -> Result<Record, Diagnostic> {
+        let line = self.take_line();
+        check_indent(line, 0)?;
+        let mut tokens = Tokens::new(line);
+        tokens.word("struct");
+        let (name, span) = tokens.identifier()?;
+        tokens.finish()?;
+        let Some(first) = self.lines.get(self.next) else {
+            return Err(Diagnostic::new("E001", span, "expected record fields"));
+        };
+        check_indent(first, 4)?;
+        let mut fields = Vec::new();
+        while let Some(line) = self.lines.get(self.next) {
+            if line.indent == 0 {
+                break;
+            }
+            check_indent(line, 4)?;
+            let mut tokens = Tokens::new(self.take_line());
+            let (name, span) = tokens.identifier()?;
+            let ty = tokens.ty()?;
+            tokens.finish()?;
+            fields.push(Field { name, span, ty });
+        }
+        Ok(Record { name, span, fields })
+    }
+
     fn function(&mut self) -> Result<Function, Diagnostic> {
         let line = self.take_line();
         check_indent(line, 0)?;
@@ -455,14 +484,21 @@ pub(super) fn parse_lines(lines: &[Line]) -> Result<Unit, Diagnostic> {
     let mut parser = Parser { lines, next: 0 };
     let mut imports = Vec::new();
     let mut functions = Vec::new();
+    let mut records = Vec::new();
     while let Some(line) = parser.lines.get(parser.next) {
         if Tokens::new(line).word("import") {
             imports.push(parser.import()?);
+        } else if Tokens::new(line).word("struct") {
+            records.push(parser.record()?);
         } else {
             functions.push(parser.function()?);
         }
     }
-    Ok(Unit { imports, functions })
+    Ok(Unit {
+        imports,
+        functions,
+        records,
+    })
 }
 
 pub fn parse(file: usize, source: &str) -> Result<Unit, Diagnostic> {

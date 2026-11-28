@@ -3,6 +3,7 @@ mod behavior;
 mod codegen;
 mod diagnostic;
 mod hir;
+mod layout;
 mod semantics;
 mod source;
 mod syntax;
@@ -126,7 +127,9 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
                 let path = arguments.next().ok_or("expected a library path")?;
                 libraries.push(PathBuf::from(path));
             }
-            (true, Some("--target")) if matches!(action, Action::Build | Action::Abi) && target.is_none() => {
+            (true, Some("--target"))
+                if matches!(action, Action::Build | Action::Abi) && target.is_none() =>
+            {
                 target = Some(match arguments.next().as_deref().and_then(OsStr::to_str) {
                     Some("windows-x64") => Target::Windows,
                     Some("linux-x64") => Target::Linux,
