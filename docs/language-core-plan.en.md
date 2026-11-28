@@ -135,3 +135,7 @@ See [implementation identity](implementation-identity.en.md) for the comparison 
 Call-scoped exclusive borrowing is inferred from the parameter mode for an existing named Buffer or IntList; explicit `borrow name` remains valid. Transfers still require `move`. Integer `for index from start to end`, `break` and `continue` use structured control flow and scope cleanup. See [current rules and core-first acceptance gates](core-0.2.3.en.md).
 
 The checkpoint also adds contextual alias normalization and optional Cranelift optimization levels for explicit builds. See the [tooling rules](core-0.2.3.en.md#formatter-and-optimization-modes).
+
+## ABI and aggregate-type preparation
+
+[Additional implementation references](references-extra.en.md) motivate a versioned foreign interface inventory, explicit layouts and ownership contracts, and differential tests. See [development ABI contract](abi.en.md); record layout, aggregate semantics and safe richer FFI remain next milestones.

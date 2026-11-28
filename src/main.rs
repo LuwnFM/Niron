@@ -1,3 +1,4 @@
+mod abi;
 mod behavior;
 mod codegen;
 mod diagnostic;
@@ -20,7 +21,8 @@ const USAGE: &str = "Usage:
   niron check <file.niron|file.nrn> [--source <file>]... [--json]
   niron build <file.niron|file.nrn> [--source <file>]... [-o <file>] [--target windows-x64|linux-x64] [--opt none|speed|size] [--library <file>]...
   niron test <file.niron|file.nrn> [--source <file>]... [--filter <name>] [--against <report.json>] [--json] [--library <file>]...
-  niron run <file.niron|file.nrn> [--source <file>]...
+  niron abi <file.niron|file.nrn> [--source <file>]... [--target windows-x64|linux-x64]
+  niron run <file.niron|file.nrn> [--source <file>]... [--library <file>]...
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
   niron format <file.niron|file.nrn> [--check] [--style preserve|full|short]
@@ -28,6 +30,7 @@ const USAGE: &str = "Usage:
 ";
 
 enum Action {
+    Abi,
     Check,
     Build,
     Run,
@@ -117,11 +120,13 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
                     .ok_or("expected an additional source path")?;
                 additional_sources.push(PathBuf::from(path));
             }
-            (true, Some("--library")) if matches!(action, Action::Build | Action::Test) => {
+            (true, Some("--library"))
+                if matches!(action, Action::Build | Action::Test | Action::Run) =>
+            {
                 let path = arguments.next().ok_or("expected a library path")?;
                 libraries.push(PathBuf::from(path));
             }
-            (true, Some("--target")) if matches!(action, Action::Build) && target.is_none() => {
+            (true, Some("--target")) if matches!(action, Action::Build | Action::Abi) && target.is_none() => {
                 target = Some(match arguments.next().as_deref().and_then(OsStr::to_str) {
                     Some("windows-x64") => Target::Windows,
                     Some("linux-x64") => Target::Linux,
@@ -449,20 +454,30 @@ fn execute(options: Options) -> Result<u8, String> {
         );
     }
     let mut project = source::Project::load(&options.source, &options.additional_sources)?;
-    let program = match project.check(matches!(options.action, Action::Test)) {
+    let mode = match options.action {
+        Action::Abi => semantics::CheckMode::Interface,
+        Action::Test => semantics::CheckMode::Tests,
+        _ => semantics::CheckMode::Executable,
+    };
+    let program = match project.check(mode) {
         Ok(program) => program,
         Err(error) => {
             report(
                 project.path(error.span.file),
                 error.related.as_ref().map(|span| project.path(span.file)),
                 &error,
-                options.json,
+                options.json || matches!(options.action, Action::Abi),
             );
             return Ok(1);
         }
     };
 
     match options.action {
+        Action::Abi => {
+            let target = options.target.map_or_else(Target::host, Ok)?;
+            println!("{}", abi::report(&program, target));
+            Ok(0)
+        }
         Action::Test => run_tests(&program, &project, &options),
         Action::Format => unreachable!("formatting is handled before type checking"),
         Action::Check => {
@@ -542,6 +557,7 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
     }
     let command = command.as_deref().and_then(OsStr::to_str);
     let action = match command {
+        Some("abi") => Action::Abi,
         Some("check") => Action::Check,
         Some("build") => Action::Build,
         Some("run" | "launch") => Action::Run,

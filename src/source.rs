@@ -114,7 +114,7 @@ impl Project {
         self.add_file(path, canonical).map_err(error)
     }
 
-    pub fn check(&mut self, testing: bool) -> Result<hir::Program, Diagnostic> {
+    pub fn check(&mut self, mode: semantics::CheckMode) -> Result<hir::Program, Diagnostic> {
         let mut imports = vec![Imports::new(); self.files.len()];
         let mut definitions = Vec::new();
         definitions.resize_with(self.files.len(), || None);
@@ -169,7 +169,7 @@ impl Project {
             }
         }
         let functions: Vec<_> = definitions.iter().flatten().flatten().collect();
-        semantics::check(&functions, &imports, self.explicit_count, testing)
+        semantics::check(&functions, &imports, self.explicit_count, mode)
     }
 
     pub fn contains_output(&self, output: &Path) -> bool {

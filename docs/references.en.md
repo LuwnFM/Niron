@@ -340,3 +340,7 @@ All HTTP(S) Markdown source links from the preserved Russian README and core pla
 - [docs.github.com/en/pull-requests/reference/status-checks](https://docs.github.com/en/pull-requests/reference/status-checks)
 
 </details>
+
+## Additional implementation references
+
+[Native language, FFI, layout and tooling comparison](references-extra.en.md) · [Русский](references-extra.ru.md). These supplement the original reference inventory.

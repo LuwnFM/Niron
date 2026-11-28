@@ -98,11 +98,18 @@ impl Symbols<'_> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CheckMode {
+    Executable,
+    Tests,
+    Interface,
+}
+
 pub fn check(
     functions: &[&syntax::Function],
     imports: &[Imports],
     explicit_count: usize,
-    testing: bool,
+    mode: CheckMode,
 ) -> Result<Program, Diagnostic> {
     let mut symbols = Symbols {
         definitions: functions,
@@ -136,6 +143,13 @@ pub fn check(
             )
             .related(functions[previous].span));
         }
+        if function.body.is_none() && function.name.starts_with("niron_") {
+            return Err(Diagnostic::new(
+                "E110",
+                function.span,
+                "external symbols beginning with 'niron_' are reserved for the compiler and runtime",
+            ));
+        }
         if function.body.is_none()
             && let Some(previous) = external_symbols.insert(function.name.as_str(), function.span)
         {
@@ -157,7 +171,7 @@ pub fn check(
         },
         |function| function.span,
     );
-    if !testing && entry.is_none() {
+    if mode == CheckMode::Executable && entry.is_none() {
         return Err(
             Diagnostic::new("E101", fallback, "missing entry point 'main'")
                 .help("Declare a zero-parameter 'function main' without a return type."),
@@ -194,7 +208,7 @@ pub fn check(
             end_line: function.end_line,
         });
     }
-    if testing && tests.is_empty() {
+    if mode == CheckMode::Tests && tests.is_empty() {
         return Err(Diagnostic::new("E118", fallback, "no tests declared"));
     }
 

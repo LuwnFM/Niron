@@ -1199,15 +1199,24 @@ fn float_c_abi_mixes_register_and_stack_arguments() {
     });
     let output = compiler()
         .arg("build")
-        .arg(source)
+        .arg(&source)
         .arg("--library")
-        .arg(object)
+        .arg(&object)
         .arg("-o")
         .arg(&executable)
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     let output = Command::new(executable).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"8.25\n");
+    let output = compiler()
+        .arg("run")
+        .arg(&source)
+        .arg("--library")
+        .arg(&object)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"8.25\n");
 }
@@ -1473,5 +1482,58 @@ fn cranelift_optimization_modes_preserve_observable_behavior() {
         let output = Command::new(executable).output().unwrap();
         assert!(output.status.success(), "{output:?}");
         assert_eq!(output.stdout, b"8\n4\n");
+    }
+}
+
+#[test]
+fn abi_report_checks_interface_only_sources_and_normalizes_types() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("interface.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "extern fn zeta(value Float64) returns Integer\n",
+            "extern function alpha(value Int)\n",
+        ),
+    )
+    .unwrap();
+    for (target, convention) in [
+        ("windows-x64", "win64"),
+        ("linux-x64", "system-v-amd64"),
+    ] {
+        let output = compiler()
+            .args(["abi", "--target", target])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report,
+            serde_json::json!({
+                "ok": true,
+                "schema_version": 1,
+                "target": target,
+                "calling_convention": convention,
+                "imports": [
+                    {"symbol": "alpha", "parameters": [{"niron": "Integer", "c": "int64_t"}],
+                     "result": {"niron": "no value", "c": "void"}},
+                    {"symbol": "zeta", "parameters": [{"niron": "Float64", "c": "double"}],
+                     "result": {"niron": "Integer", "c": "int64_t"}}
+                ],
+            })
+        );
+    }
+
+    for declaration in [
+        "extern fn invalid(value Text)\n",
+        "extern fn niron_entry\n",
+        "extern fn niron_print_integer(value Int)\n",
+    ] {
+        std::fs::write(&source, declaration).unwrap();
+        let output = compiler().arg("abi").arg(&source).output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["diagnostics"][0]["code"], "E110");
     }
 }
