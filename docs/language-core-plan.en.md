@@ -140,8 +140,10 @@ The checkpoint also adds contextual alias normalization and optional Cranelift o
 
 [Additional implementation references](references-extra.en.md) motivate a versioned foreign interface inventory, explicit layouts and ownership contracts, and differential tests. See [development ABI contract](abi.en.md); record layout, aggregate semantics and safe richer FFI remain next milestones.
 
-The development checkpoint implements scalar record declarations and checked layout metadata shared with native lowering. [Record layout preview](record-layout.en.md). Scalar record values are now supported experimentally; module-scoped type resolution and owned fields remain open.
+The development checkpoint implements scalar record declarations and checked layout metadata shared with native lowering. [Record layout preview](record-layout.en.md). Scalar record values are now supported experimentally; unique collection fields remain open.
 
-Inline nested scalar records and field paths are included in the development checkpoint; cyclic layouts are rejected. Unique collection fields and module-scoped types remain open.
+Inline nested scalar records and field paths are included in the development checkpoint; cyclic layouts are rejected. Unique collection fields remain open.
 
 Text fields now have reference-counted copy, transfer and cleanup semantics in the development branch, including nested records. See [record ownership](record-layout.en.md#text-fields).
+
+Record type lookup is module-scoped and nominal, including qualified public constructors, parameters, results and nested fields. Public signatures cannot expose private records.

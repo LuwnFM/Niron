@@ -1850,6 +1850,13 @@ fn public_record_types_are_nominal_and_module_scoped() {
         "public struct Value\n    text Text\n",
     )
     .unwrap();
+    let formatted = compiler()
+        .args(["format", "--style", "full"])
+        .arg(directory.path().join("left.nrn"))
+        .output()
+        .unwrap();
+    assert!(formatted.status.success(), "{formatted:?}");
+    assert!(String::from_utf8_lossy(&formatted.stdout).contains("public struct Value"));
     let imports = "import \"left.nrn\" as left\nimport \"right.nrn\" as right\n";
     std::fs::write(
         &source,

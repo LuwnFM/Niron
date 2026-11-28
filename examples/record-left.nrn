@@ -1,0 +1,5 @@
+pub struct Value
+    count Int
+
+pub fn create returns Value
+    return Value(40)

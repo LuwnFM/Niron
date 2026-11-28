@@ -112,7 +112,14 @@ impl<'a> Tokens<'a> {
     }
 
     fn type_ref(&mut self) -> Result<TypeRef, Diagnostic> {
-        if matches!(self.peek(), Some(Kind::Word(name)) if Type::from_name(name).is_some()) {
+        let qualified = self
+            .line
+            .tokens
+            .get(self.next + 1)
+            .is_some_and(|token| token.kind == Kind::Dot);
+        if !qualified
+            && matches!(self.peek(), Some(Kind::Word(name)) if Type::from_name(name).is_some())
+        {
             return Ok(TypeRef::Builtin(self.ty()?));
         }
         let (name, span) = self.identifier()?;

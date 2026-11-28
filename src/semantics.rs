@@ -72,10 +72,19 @@ struct Signature {
 }
 
 impl Symbols<'_> {
-    fn type_name(&self, ty: Type) -> &str {
+    fn type_name(&self, ty: Type) -> String {
         match ty {
-            Type::Record(id) => &self.records[id].name,
-            _ => ty.name(),
+            Type::Record(id) => {
+                let name = &self.records[id].name;
+                let file = self.record_names.ordered[id].span.file;
+                let module = self.record_names.scope(file);
+                if module == 0 {
+                    name.clone()
+                } else {
+                    format!("{name} (module #{module})")
+                }
+            }
+            _ => ty.name().to_owned(),
         }
     }
 
