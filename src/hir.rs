@@ -41,6 +41,7 @@ pub struct Block {
 
 pub enum Statement {
     Store(LocalId, Expression),
+    StoreField(LocalId, usize, usize, Expression),
     Own(LocalId, Expression),
     Replace(LocalId, Expression),
     Call(Expression),

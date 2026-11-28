@@ -7,7 +7,9 @@ fn make(n Int) returns Sample
     return Sample(true, n, 2.5)
 
 fn adjust(s Sample) returns Sample
-    return Sample(s.active, s.count + 1, s.ratio)
+    var result = s
+    result.count = result.count + 1
+    return result
 
 fn main
     var first = make(40)

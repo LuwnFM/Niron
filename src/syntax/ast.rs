@@ -138,6 +138,12 @@ pub enum Statement {
         span: Span,
         value: Expression,
     },
+    AssignField {
+        name: String,
+        field: String,
+        span: Span,
+        value: Expression,
+    },
     Call(Expression),
     If {
         condition: Expression,

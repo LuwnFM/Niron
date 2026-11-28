@@ -448,6 +448,26 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
+    fn record_field(
+        &self,
+        id: usize,
+        name: &str,
+        span: Span,
+    ) -> Result<usize, Diagnostic> {
+        let record = &self.symbols.records[id];
+        record
+            .fields
+            .iter()
+            .position(|field| field.name == name)
+            .ok_or_else(|| {
+                Diagnostic::new(
+                    "E102",
+                    span,
+                    format!("record '{}' has no field '{name}'", record.name),
+                )
+            })
+    }
+
     fn statement(
         &mut self,
         source: &'a syntax::Statement,
@@ -489,6 +509,26 @@ impl<'a> Checker<'a> {
                 } else {
                     Statement::Store(local.id, value)
                 }
+            }
+            Parsed::AssignField {
+                name,
+                field,
+                span,
+                value,
+            } => {
+                let local = self.local(name).ok_or_else(|| unknown(*span, name))?;
+                if !local.mutable {
+                    return Err(
+                        Diagnostic::new("E105", *span, format!("'{name}' is immutable"))
+                            .related(local.declaration),
+                    );
+                }
+                let Type::Record(id) = local.ty else {
+                    return Err(Diagnostic::new("E103", *span, "expected a record"));
+                };
+                let field = self.record_field(id, field, *span)?;
+                let checked = self.expect(value, self.symbols.records[id].fields[field].kind)?;
+                Statement::StoreField(local.id, id, field, checked)
             }
             Parsed::Call(call) => {
                 let checked = self.expression(call)?;
@@ -688,17 +728,7 @@ impl<'a> Checker<'a> {
                     && let Type::Record(id) = local.ty
                 {
                     let record = &self.symbols.records[id];
-                    let field = record
-                        .fields
-                        .iter()
-                        .position(|field| field.name == *name)
-                        .ok_or_else(|| {
-                            Diagnostic::new(
-                                "E102",
-                                source.span,
-                                format!("record '{}' has no field '{name}'", record.name),
-                            )
-                        })?;
+                    let field = self.record_field(id, name, source.span)?;
                     return Ok(Expression {
                         ty: record.fields[field].kind,
                         kind: Expr::RecordField(local.id, id, field),

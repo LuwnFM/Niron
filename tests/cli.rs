@@ -1669,3 +1669,66 @@ fn scalar_records_reject_type_errors_and_foreign_aggregate_arguments() {
         assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }
+
+#[test]
+fn record_field_mutation_preserves_value_copies() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("fields.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "fn update(s Sample) returns Sample\n",
+            "    var copy = s\n",
+            "    copy.count = copy.count + 1\n",
+            "    copy.active = false\n",
+            "    copy.ratio = copy.ratio + 0.5\n",
+            "    return copy\n",
+            "fn main\n",
+            "    var a = Sample(true, 40, 2.5)\n",
+            "    let before = a\n",
+            "    let updated = update(a)\n",
+            "    a.count = a.count + 2\n",
+            "    print(before.count)\n",
+            "    print(updated.count)\n",
+            "    print(a.count)\n",
+            "    print(updated.active)\n",
+            "    print(updated.ratio)\n",
+            "    print(a.active)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n41\n42\nfalse\n3\ntrue\n");
+}
+
+#[test]
+fn record_field_mutation_checks_binding_and_field_types() {
+    for (source, code) in [
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    a.x = 2\n",
+            "E105",
+        ),
+        (
+            "struct A\n    x Int\nfn main\n    var a = A(1)\n    a.x = false\n",
+            "E103",
+        ),
+        (
+            "struct A\n    x Int\nfn main\n    var a = A(1)\n    a.y = 2\n",
+            "E102",
+        ),
+        (
+            "struct A\n    x Int\nfn update(a A)\n    a.x = 2\nfn main\n    update(A(1))\n",
+            "E105",
+        ),
+        ("fn main\n    var a = 1\n    a.x = 2\n", "E103"),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}

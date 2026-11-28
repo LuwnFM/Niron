@@ -380,6 +380,14 @@ impl Generator<'_, '_> {
                         self.builder.def_var(variable, saved);
                     }
                 }
+                Statement::StoreField(local, id, field, value) => {
+                    let saved = self.value(value)?;
+                    let address = self.builder.use_var(self.variables[*local]);
+                    let offset = self.records[*id].fields[*field].offset as i32;
+                    self.builder
+                        .ins()
+                        .store(MemFlags::new(), saved, address, offset);
+                }
                 Statement::Own(local, value) => {
                     let saved = self.value(value)?;
                     self.builder.def_var(self.variables[*local], saved);

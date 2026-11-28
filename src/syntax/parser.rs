@@ -347,15 +347,25 @@ impl Parser<'_> {
                     }
                 } else {
                     let member = tokens.member()?;
-                    tokens.required(
-                        Kind::Open,
-                        "expected '(' for a function call or '=' for assignment",
-                    )?;
-                    let kind = tokens.call(name, member)?;
-                    Statement::Call(Expression {
-                        span: tokens.cover(span),
-                        kind,
-                    })
+                    if tokens.accept(&Kind::Assign) {
+                        let field = member.ok_or_else(|| tokens.expected("expected a field"))?;
+                        Statement::AssignField {
+                            name,
+                            field,
+                            span,
+                            value: tokens.expression(1)?,
+                        }
+                    } else {
+                        tokens.required(
+                            Kind::Open,
+                            "expected '(' for a function call or '=' for assignment",
+                        )?;
+                        let kind = tokens.call(name, member)?;
+                        Statement::Call(Expression {
+                            span: tokens.cover(span),
+                            kind,
+                        })
+                    }
                 }
             }
         };
