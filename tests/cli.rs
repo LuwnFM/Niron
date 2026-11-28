@@ -1208,3 +1208,66 @@ fn float_c_abi_mixes_register_and_stack_arguments() {
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"8.25\n");
 }
+
+#[test]
+fn compares_named_test_observations_and_distinguishes_changed_scenarios() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("suite.nrn");
+    let baseline = directory.path().join("baseline.json");
+    std::fs::write(
+        &source,
+        concat!(
+            "fn calculate returns Int\n    return 7\n\n",
+            "test stable\n    print(calculate())\n\n",
+            "test removed\n    assert(true)\n\n",
+            "test expectation\n    assert(true)\n",
+        ),
+    )
+    .unwrap();
+    let output = compiler().args(["test", "--json"]).arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    std::fs::write(&baseline, &output.stdout).unwrap();
+    let output = compiler()
+        .args(["test", "--json", "--against"])
+        .arg(&baseline)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["comparison"]["ok"], true);
+    std::fs::write(
+        &source,
+        concat!(
+            "fn calculate returns Int\n    return 8\n\n",
+            "test stable\n    print(calculate())\n\n",
+            "test added\n    assert(true)\n\n",
+            "test expectation\n    assert(1 == 1)\n",
+        ),
+    )
+    .unwrap();
+    let output = compiler()
+        .args(["test", "--json", "--against"])
+        .arg(&baseline)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["ok"], false);
+    let cases = json["comparison"]["cases"].as_array().unwrap();
+    assert_eq!(
+        cases.iter().map(|case| case["status"].as_str().unwrap()).collect::<Vec<_>>(),
+        vec!["added", "scenario_changed", "missing", "changed"]
+    );
+    assert_eq!(cases[3]["differences"], serde_json::json!(["stdout"]));
+    assert_eq!(cases[3]["baseline"]["stdout"], "7\n");
+    let output = compiler()
+        .args(["test", "--filter", "stable", "--against"])
+        .arg(&baseline)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("filters differ"));
+}

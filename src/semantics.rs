@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::diagnostic::{Diagnostic, Span};
 use crate::hir::{
     Block, Expr, Expression, FileOperation, FileStatus, Function, FunctionBody, FunctionId,
-    LengthKind, ListOperation, LocalId, Program, Statement,
+    LengthKind, ListOperation, LocalId, Program, Statement, TestCase,
 };
 use crate::source::Imports;
 use crate::syntax::{self, Operator, Type};
@@ -186,7 +186,12 @@ pub fn check(
                 "a test takes no parameters and returns no value",
             ));
         }
-        tests.push((id, function.name.clone(), function.span.file));
+        tests.push(TestCase {
+            entry: id,
+            name: function.name.clone(),
+            span: function.span,
+            end_line: function.end_line,
+        });
     }
     if testing && tests.is_empty() {
         return Err(Diagnostic::new("E118", fallback, "no tests declared"));

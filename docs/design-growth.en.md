@@ -26,3 +26,7 @@ Do not add mechanisms merely to resemble another language. Preserve agreed alias
 - Bot schedule: cancellation, event ordering, errors, resource leaks.
 
 These criteria supplement the [core plan](language-core-plan.en.md); no future syntax is finalized.
+
+## Human-readable, behavior-first design
+
+Niron must remain a coherent general-purpose language. Portable native builds, clear static diagnostics and observable behavior checks should work together. Use named scenarios, distinguish edits to scenarios from changes to implementations, and mark observations that cannot be compared. Observed equality is not formal equivalence. Start with the [local comparison preview](core-0.2.2.en.md); external replay and automatic Git comparison follow deterministic adapters and resource safety.

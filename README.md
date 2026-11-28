@@ -15,12 +15,12 @@
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
 <p align="center"><a href="https://luwnfm.github.io/Niron/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
 
-**Release notes** [v0.2.1](docs/releases/0.2.1.md)
+**Release notes** [v0.2.2](docs/releases/0.2.2.md)
 
 > [!NOTE]
 > Niron is an early prototype, not a stable language specification. See [the latest published release](https://github.com/LuwnFM/Niron/releases/latest) for the current downloadable version. Planned features are distinguished from implemented behavior.
 
-Niron is a general-purpose programming language developed by **LuwnFM**. The Rust compiler checks source code, Cranelift generates native object code, and a linker produces console executables. Windows 10 x64 is the first target; Linux x64 is also supported and tested. The portable Windows compiler needs no separately installed Rust, Zig, Visual Studio Build Tools or Windows SDK.
+Niron is a general-purpose programming language developed by **LuwnFM**. The Rust compiler checks source code, Cranelift generates native object code, and a linker produces console executables. Niron aims to make code readable for humans and easy to check after changes by humans or automated coding tools. Its behavior-first experiment begins with comparison of named native test observations. Windows 10 x64 is the first target; Linux x64 is also supported and tested. The portable Windows compiler needs no separately installed Rust, Zig, Visual Studio Build Tools or Windows SDK.
 
 ```text
 function add(a Integer, b Integer) returns Integer
@@ -54,7 +54,7 @@ fn main
 | --- | --- |
 | Compiler | Rust 1.93.0, Cranelift 0.128.3, native PE/EXE on Windows x64 and ELF on Linux x64; Zig-based cross-compilation to Windows from Linux |
 | Language | Functions, modules, Integer, Float64, Boolean, UTF-8 Text, owned Buffer and IntList, control flow and checked integer arithmetic |
-| CLI | check, check --json, build, run, launch, direct source path, format, format --check, test, test --json, help |
+| CLI | check, check --json, build, run, launch, direct source path, format, format --check, test, test --json, test --against, help |
 | Tests | Native execution, negative diagnostics, formatting, portable package and file association checks in CI |
 
 ## Windows x64 installation
@@ -236,7 +236,7 @@ Copy-Item .\examples\interop\niron_demo_bridge.dll .
 
 Windows accepts object files, static libraries and import .lib files. Put the demo DLL next to the executable. Linux inputs must match ELF x64. Repeat --library as required. check validates signatures; build resolves symbols with the linker.
 
-**Native Rust and C-compatible libraries:** the declaration must match the C ABI export. Integer corresponds to signed int64_t/i64. Result Integer or Void. Strings, pointers, floats, callbacks and structs are not supported yet. Do not depend on Rust's unstable native ABI.
+**Native Rust and C-compatible libraries:** the declaration must match the C ABI export. Integer corresponds to signed int64_t/i64. Float64 corresponds to C double/Rust f64. Results may be Integer, Float64 or Void. Strings, pointers, callbacks and structs are not supported yet. Do not depend on Rust's unstable native ABI.
 
 **Python/Java:** the Rust demo adapter invokes installed Python 3.8+ or JDK 11+ as separate processes using PATH or NIRON_PYTHON / NIRON_JAVA. Java's Bridge.java must accompany the generated EXE. These are standard-library demonstrations, not direct package or JAR imports. CPython embedding and JNI are planned separately.
 
@@ -262,7 +262,7 @@ cargo test --locked
 
 ### Development progress: 0.2 foundation
 
-The frontend is separated into AST, lexer, parser and formatter modules. The typed HIR is independent of semantic checking and code generation; local slots retain source types. The backend uses one-byte Boolean values in Niron calls and locals, signed 64-bit Integer values, and native pointers for Text and Buffer. The external C ABI still uses signed 64-bit integers. File modules, scoped collection ownership and reference-counted Text are available as a development preview. General borrowing, generics and async remain planned. See [growth criteria](docs/design-growth.en.md).
+The frontend is separated into AST, lexer, parser and formatter modules. The typed HIR is independent of semantic checking and code generation; local slots retain source types. The backend uses one-byte Boolean values in Niron calls and locals, signed 64-bit Integer values, and native pointers for Text and Buffer. The external C ABI supports signed 64-bit integers and binary64 floating-point numbers. File modules, scoped collection ownership and reference-counted Text are available as a development preview. Exclusive call-scoped borrowing is available for Buffer and IntList; shared references, generics and async remain planned. See [growth criteria](docs/design-growth.en.md).
 
 
 ### Multiple source files (development preview)
@@ -291,6 +291,20 @@ fn main
 
 A `Buffer` parameter takes ownership. Write `move bytes` to transfer an existing owner, or pass a new buffer or a call returning `Buffer`. A function declared `returns Buffer` transfers ownership back to its caller. A mutable local can take a new buffer after a move or replace an existing allocation. The checker reports E116 when a buffer may already have moved. Still-owned buffers are released on block exit or return. [Example with branches, loops and returned owners](examples/ownership.nrn).
 
+### Exclusive call-scoped borrowing
+
+```text
+fn append(bytes borrow Buffer, value Int)
+    buffer_push(bytes, value)
+
+fn main
+    var bytes = buffer()
+    append(borrow bytes, 42)
+    print(buffer_pop(bytes))
+```
+
+Borrowed parameters do not take ownership. They cannot be moved, stored as owners or returned as references. Another argument cannot access the same exclusively borrowed collection. Nested reborrowing is allowed. [Rules and cases](docs/core-0.2.2.en.md#scoped-borrowing).
+
 ### Files and typed status
 
 `file_read(path, bytes)` appends bytes to a named Buffer. `file_write(path, bytes)` creates or truncates the output and writes bytes in insertion order. Both use the buffer for the call and return `FileStatus`. Compare with `FileStatus.ok` or handle `not_found`, `permission_denied`, `invalid_path` and `io_error`. A failed read leaves the buffer unchanged. A write failure can leave partial output. Relative paths start at the running program's working directory. [Binary copy example](examples/files.nrn).
@@ -304,6 +318,15 @@ A `Buffer` parameter takes ownership. Write `move bytes` to transfer an existing
 Use `test name` and `assert(condition)` to write tests. Run all declared tests with `niron test examples/core-tests.nrn`. Use `--filter` for a name substring and `--json` for structured results. Each test runs in a fresh process and temporary working directory. A test-only source needs no `main`.
 
 [Executable example](examples/core.nrn) · [Test suite](examples/core-tests.nrn)
+
+### Behavior-first preview
+
+```sh
+niron test examples/core-tests.nrn --json > baseline.json
+niron test examples/core-tests.nrn --against baseline.json --json
+```
+
+Save the baseline in UTF-8 before changing code. For Windows PowerShell 5, use the explicit UTF-8 save command in the [comparison contract](docs/core-0.2.2.en.md#behavior-comparison). Uniquely named tests are compared by exit status and output, distinguishing changed definitions and observations. Full two-version Git comparison, fixed external inputs and side-effect comparisons remain planned. Tests are not a sandbox.
 
 ### Computational universality (development checkpoint)
 
@@ -322,9 +345,9 @@ Every significant feature needs before/after practical examples, positive and ne
 | 0 Grammar/examples | Prototype works | Declarations, calls, blocks, control flow and aliases covered |
 | 1 First EXE | Portable package verified | Native output, Unicode, exit codes; clean Windows still open |
 | 2 Core/tooling | Preview | Named scenarios run with `niron test`. |
-| 3 Resources/files | Partial | File modules, buffer ownership and byte I/O with FileStatus work. General results and file handles remain planned. |
+| 3 Resources/files | Partial | File modules, buffer ownership, exclusive call-scoped borrowing and byte I/O with FileStatus work. General results and file handles remain planned. |
 | 4 Microphone/WAV | Planned | Five-second recording, level display, device and mock tests |
-| 5 Bot/behavior | Planned | Commands, scheduling, mock clock, check --against baseline |
+| 5 Bot/behavior | Comparison preview | Named test observation comparison is available; commands, scheduling, mock clock and full Git-based check --against baseline remain planned |
 | 6 Platforms/C ABI | Partial | Same semantic/application tests on both OSes; ownership/error conventions |
 
 Version proposals: 0.1 foundation; 0.2 core/modules/dynamic strings/numbers/collections/test; 0.3 resource safety/FFI; 0.4 interop ecosystem; 0.5 applications; 0.6 deterministic behavior comparisons; 0.7–0.9 tools, optimization, packages, stable ABI and platforms; 1.0 stable specification, stdlib and compatibility rules. These are planning milestones, not promises or final syntax.
@@ -452,7 +475,7 @@ Start with SQLite after the necessary types and ownership conventions. All exter
 | UTF-8 Text | Immutable dynamic text, concatenation and reference-counted cleanup |
 | Explicit multi-file compilation | Implemented with relative imports and aliases |
 | Modules/imports | Experimental relative file imports, aliases and public functions |
-| Ownership, borrow, automatic cleanup | Buffer and IntList moves and scoped cleanup; general borrowing planned |
+| Ownership, borrow, automatic cleanup | Buffer and IntList moves, exclusive call-scoped borrowing and scoped cleanup; shared references planned |
 | Typed errors | FileStatus implemented; general Result/Option planned |
 | Separate IR | Partial: typed tree and Cranelift IR |
 | JSON diagnostics, formatter | Implemented |

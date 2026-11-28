@@ -1,5 +1,6 @@
 //! Typed high-level IR. Local and function identifiers are resolved before code generation.
 
+use crate::diagnostic::Span;
 use crate::syntax::{Operator, Type};
 
 pub type LocalId = usize;
@@ -8,7 +9,14 @@ pub type FunctionId = usize;
 pub struct Program {
     pub functions: Vec<Function>,
     pub entry: Option<FunctionId>,
-    pub tests: Vec<(FunctionId, String, usize)>,
+    pub tests: Vec<TestCase>,
+}
+
+pub struct TestCase {
+    pub entry: FunctionId,
+    pub name: String,
+    pub span: Span,
+    pub end_line: usize,
 }
 
 pub struct Function {

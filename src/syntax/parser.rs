@@ -391,6 +391,7 @@ impl Parser<'_> {
             test,
             name,
             span,
+            end_line: self.lines[self.next - 1].end.line,
             parameters,
             result,
             body,

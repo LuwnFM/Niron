@@ -60,6 +60,24 @@ impl Project {
         &self.files[file].path
     }
 
+    pub fn scenario_fingerprint(&self, case: &hir::TestCase) -> String {
+        // Stable FNV-1a over the test declaration/body with normalized line endings.
+        // This is a change detector, not a cryptographic signature.
+        let mut hash = 0xcbf29ce484222325_u64;
+        for line in self.files[case.span.file]
+            .text
+            .lines()
+            .skip(case.span.line - 1)
+            .take(case.end_line - case.span.line + 1)
+        {
+            for byte in line.bytes().chain(std::iter::once(b'\n')) {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x100000001b3);
+            }
+        }
+        format!("{hash:016x}")
+    }
+
     fn parse(&self, id: usize) -> Result<syntax::Unit, Diagnostic> {
         syntax::parse(id, &self.files[id].text)
     }

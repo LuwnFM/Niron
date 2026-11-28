@@ -22,6 +22,7 @@ References are design inputs, not dependencies or claims of implemented function
 | Valen | Experimental Rust integration requiring modified rustc; prefer stable C ABI first. | [github.com 1](https://github.com/valen-lang/Valen) |
 | Austral | Linear types and capabilities; test ownership of a device and minimal borrowing. | [github.com 1](https://github.com/austral/austral) |
 | Mojo | Native code plus Python integration; measure marshaling and packaging overhead. | [github.com 1](https://github.com/modular/modular) |
+| Nim | Indentation, native C backend, ARC/ORC and move/destructor rules; distinguish reference counting from cycle collection. | [Memory management](https://nim-lang.org/docs/mm.html) · [Destructors and moves](https://nim-lang.org/docs/destructors.html) |
 | Zig | Explicit allocators, C ABI, reuse of audio buffers and behavior tests; no mandatory user toolchain. | [codeberg.org 1](https://codeberg.org/ziglang/zig) · [ziglang.org 2](https://ziglang.org/news/migrating-from-github-to-codeberg/) |
 | P | State machines and reproducible failure traces; test competing stop/finish recording events. | [github.com 1](https://github.com/p-org/P) |
 | Dafny | Contracts and verification diagnostics; start with testable invariants. | [github.com 1](https://github.com/dafny-lang/dafny) |

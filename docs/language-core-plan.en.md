@@ -121,3 +121,7 @@ Immutable Text uses shared storage with automatic reference counting and keeps U
 ## Numeric conversion checkpoint
 
 Explicit `to_float64(Integer)` rounds to the nearest binary64 value, ties to even. `to_integer(Float64)` and its alias `to_int` truncate toward zero; the input must be finite and in the interval [-2^63, 2^63). Invalid values terminate with R009, like checked arithmetic. Conversion names are reserved built-ins; implicit mixed arithmetic remains disallowed. This provides numeric normalization for byte-buffer and future audio calculations without new grammar. Ordinary numeric conversions do not yet define the FFI for Float64.
+
+## 0.2.2 resource and behavior checkpoint
+
+Explicit exclusive call-scoped borrowing for Buffer and IntList, Integer/Float64 C ABI and `niron test --against report.json` are available in this preview. See [the precise contract](core-0.2.2.en.md). General typed results, file handles, shared references, full two-version Git comparison, fixed external resource adapters and application milestones remain open.

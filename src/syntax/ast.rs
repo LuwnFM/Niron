@@ -93,6 +93,7 @@ pub struct Function {
     pub test: bool,
     pub name: String,
     pub span: Span,
+    pub end_line: usize,
     pub parameters: Vec<Parameter>,
     pub result: Type,
     pub body: Option<Vec<Statement>>,

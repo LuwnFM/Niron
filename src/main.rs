@@ -1,3 +1,4 @@
+mod behavior;
 mod codegen;
 mod diagnostic;
 mod hir;
@@ -17,7 +18,7 @@ use diagnostic::Diagnostic;
 const USAGE: &str = "Usage:
   niron check <file.niron|file.nrn> [--source <file>]... [--json]
   niron build <file.niron|file.nrn> [--source <file>]... [-o <file>] [--target windows-x64|linux-x64] [--library <file>]...
-  niron test <file.niron|file.nrn> [--source <file>]... [--filter <name>] [--json] [--library <file>]...
+  niron test <file.niron|file.nrn> [--source <file>]... [--filter <name>] [--against <report.json>] [--json] [--library <file>]...
   niron run <file.niron|file.nrn> [--source <file>]...
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
@@ -43,6 +44,7 @@ struct Options {
     json: bool,
     format_check: bool,
     filter: Option<String>,
+    against: Option<PathBuf>,
 }
 
 fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> {
@@ -54,6 +56,7 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
     let mut json = false;
     let mut format_check = false;
     let mut filter = None;
+    let mut against = None;
     let mut flags = true;
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
@@ -69,6 +72,11 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
                     .filter(|value| !value.is_empty())
                     .ok_or("expected a nonempty UTF-8 test name filter")?;
                 filter = Some(name);
+            }
+            (true, Some("--against")) if matches!(action, Action::Test) && against.is_none() => {
+                against = Some(PathBuf::from(
+                    arguments.next().ok_or("expected a baseline report path")?,
+                ));
             }
             (true, Some("--check")) if matches!(action, Action::Format) && !format_check => {
                 format_check = true;
@@ -114,6 +122,7 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
         json,
         format_check,
         filter,
+        against,
     })
 }
 
@@ -303,21 +312,41 @@ fn run_tests(
     project: &source::Project,
     options: &Options,
 ) -> Result<u8, String> {
-    let selected = program.tests.iter().filter(|(_, name, _)| {
-        options
-            .filter
-            .as_ref()
-            .is_none_or(|filter| name.contains(filter))
-    });
+    let selected: Vec<_> = program
+        .tests
+        .iter()
+        .filter(|case| {
+            options
+                .filter
+                .as_ref()
+                .is_none_or(|filter| case.name.contains(filter))
+        })
+        .collect();
+    let baseline = options
+        .against
+        .as_ref()
+        .map(|path| behavior::Report::read(path, &options.filter))
+        .transpose()?;
+    if selected.is_empty() {
+        return Err("no test matches --filter".into());
+    }
+    if baseline.is_some() {
+        let mut names = std::collections::BTreeSet::new();
+        for case in &selected {
+            if !names.insert(&case.name) {
+                return Err(format!("ambiguous test name '{}'; use unique names for comparison", case.name));
+            }
+        }
+    }
     let target = Target::host()?;
     let mut failed = 0;
     let mut results = Vec::new();
-    for (entry, name, file) in selected {
+    for case in selected {
         // Every case runs in a fresh directory and process.
         let temporary = tempfile::tempdir().map_err(|error| error.to_string())?;
         let executable = link(
             program,
-            *entry,
+            case.entry,
             target,
             temporary.path(),
             &options.libraries,
@@ -333,32 +362,49 @@ fn run_tests(
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         if !options.json {
-            println!("{} {name}", if passed { "PASS" } else { "FAIL" });
+            println!("{} {}", if passed { "PASS" } else { "FAIL" }, case.name);
             if !passed {
                 eprint!("{stdout}{stderr}");
             }
         }
-        results.push(serde_json::json!({
-            "name": name,
-            "file": project.path(*file).to_string_lossy(),
-            "ok": passed,
-            "exit_code": output.status.code(),
-            "stdout": stdout,
-            "stderr": stderr,
-        }));
+        results.push(behavior::Observation {
+            name: case.name.clone(),
+            file: project.path(case.span.file).to_string_lossy().into_owned(),
+            scenario_fingerprint: project.scenario_fingerprint(case),
+            observed: behavior::Observed {
+                ok: passed,
+                exit_code: output.status.code(),
+                utf8_output: std::str::from_utf8(&output.stdout).is_ok()
+                    && std::str::from_utf8(&output.stderr).is_ok(),
+                stdout: stdout.into_owned(),
+                stderr: stderr.into_owned(),
+            },
+        });
     }
-    if results.is_empty() {
-        return Err("no test matches --filter".into());
+    let mut report = behavior::Report::new(options.filter.clone(), failed == 0, results);
+    let comparison = baseline
+        .as_ref()
+        .map(|baseline| report.compare(baseline))
+        .transpose()?;
+    if let Some(comparison) = &comparison {
+        report.ok &= comparison.ok;
     }
     if options.json {
-        println!(
-            "{}",
-            serde_json::json!({"ok": failed == 0, "tests": results})
-        );
+        let mut value = serde_json::to_value(&report).map_err(|error| error.to_string())?;
+        if let Some(comparison) = &comparison {
+            value["comparison"] =
+                serde_json::to_value(comparison).map_err(|error| error.to_string())?;
+        }
+        println!("{value}");
     } else {
-        println!("{} passed, {failed} failed", results.len() - failed);
+        println!("{} passed, {failed} failed", report.tests.len() - failed);
+        if let Some(comparison) = &comparison {
+            for case in &comparison.cases {
+                println!("BEHAVIOR {} {}", case.status, case.name);
+            }
+        }
     }
-    Ok(u8::from(failed != 0))
+    Ok(u8::from(!report.ok))
 }
 
 fn execute(options: Options) -> Result<u8, String> {
@@ -517,6 +563,8 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     println!(
                         "assert(condition) fails the current process if the condition is false."
                     );
+                    println!("Use 'niron test file.nrn --json' to save a baseline report.");
+                    println!("Use '--against report.json' to compare explicit test observations.");
                 }
                 Some("FileStatus" | "file_read" | "file_write") => {
                     println!("file_read(path, bytes) appends file bytes to a Buffer.");
