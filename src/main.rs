@@ -22,7 +22,7 @@ const USAGE: &str = "Usage:
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
   niron format <file.niron|file.nrn> [--check]
-  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert]
+  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|borrow|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert]
 ";
 
 enum Action {
@@ -526,16 +526,20 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     );
                 }
                 Some(
-                    "Buffer" | "buffer" | "buffer_push" | "buffer_pop" | "buffer_empty" | "move",
+                    "Buffer" | "buffer" | "buffer_push" | "buffer_pop" | "buffer_empty" | "move" | "borrow",
                 ) => {
                     println!("var name = buffer() creates an owned byte buffer.");
                     println!(
-                        "Use 'move name' to transfer ownership. A Buffer parameter consumes its argument."
+                        "Use 'move name' to transfer ownership. A normal Buffer parameter consumes its argument."
                     );
                     println!(
                         "Use 'returns Buffer' to return ownership. Reassign a moved var before using it again."
                     );
                     println!("buffer_push(name, byte), buffer_pop(name), buffer_empty(name).");
+                    println!(
+                        "A parameter 'name borrow Buffer' or 'name borrow IntList' exclusively borrows for one call."
+                    );
+                    println!("Pass it as 'borrow name'; it cannot be moved, stored or returned.");
                 }
                 None if topic.is_none() => print!("Niron {}\n{USAGE}", env!("CARGO_PKG_VERSION")),
                 _ => return Err("unknown help topic".into()),

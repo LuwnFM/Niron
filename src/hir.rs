@@ -13,6 +13,7 @@ pub struct Program {
 
 pub struct Function {
     pub parameters: Vec<Type>,
+    pub borrowed_parameters: Vec<LocalId>,
     pub result: Type,
     pub locals: Vec<Type>,
     pub body: FunctionBody,

@@ -1,0 +1,12 @@
+fn append(bytes borrow Buffer, value Int)
+    buffer_push(bytes, value)
+
+fn transfer_value(bytes borrow Buffer, items borrow IntList)
+    list_push(items, buffer_pop(bytes))
+
+fn main
+    var bytes = buffer()
+    var items = int_list()
+    append(borrow bytes, 42)
+    transfer_value(borrow bytes, borrow items)
+    print(list_pop(items))

@@ -259,7 +259,10 @@ pub fn object(program: &Program, entry: usize, target: Target) -> BackendResult<
                 .parameters
                 .iter()
                 .enumerate()
-                .filter_map(|(id, &ty)| ty.needs_drop().then_some((id, ty)))
+                .filter_map(|(id, &ty)| {
+                    (ty.needs_drop() && !function.borrowed_parameters.contains(&id))
+                        .then_some((id, ty))
+                })
                 .collect(),
             functions: &ids,
             runtime: &runtime,

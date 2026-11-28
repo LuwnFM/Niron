@@ -102,6 +102,7 @@ pub struct Parameter {
     pub name: String,
     pub span: Span,
     pub ty: Type,
+    pub borrowed: bool,
 }
 
 pub enum Statement {
@@ -141,6 +142,7 @@ pub enum Expr {
     Text(String),
     Name(String),
     Move(String),
+    Borrow(String),
     Call(String, Vec<Expression>),
     QualifiedCall(String, String, Vec<Expression>),
     QualifiedValue(String, String),

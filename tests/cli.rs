@@ -1065,7 +1065,7 @@ fn test_runner_reports_failures_continues_and_isolates_working_directories() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/core-tests.nrn");
     let example = compiler().arg("test").arg(example).output().unwrap();
     assert!(example.status.success(), "{example:?}");
-    assert!(String::from_utf8_lossy(&example.stdout).ends_with("5 passed, 0 failed\n"));
+    assert!(String::from_utf8_lossy(&example.stdout).ends_with("6 passed, 0 failed\n"));
 }
 
 #[test]
@@ -1100,4 +1100,111 @@ fn rejects_invalid_numeric_conversions() {
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains("R009"));
     }
+}
+
+#[test]
+fn rejects_borrow_escape_and_overlapping_arguments() {
+    for (source, code) in [
+        ("fn bad(n borrow Int)\n    print(n)\nfn main\n    print(0)\n", "E119"),
+        (
+            "extern fn bad(bytes borrow Buffer)\nfn main\n    print(0)\n",
+            "E110",
+        ),
+        (
+            "fn bad(bytes borrow Buffer) returns Buffer\n    return move bytes\nfn main\n    print(0)\n",
+            "E119",
+        ),
+        (
+            "fn main\n    var bytes = buffer()\n    var other = borrow bytes\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer, b borrow Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    bad(borrow bytes, borrow bytes)\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer, b Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    bad(borrow bytes, move bytes)\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer, n Int)\n    print(n)\nfn main\n    var bytes = buffer()\n    bad(borrow bytes, len(bytes))\n",
+            "E119",
+        ),
+        (
+            "fn bad(a borrow Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    var other = move bytes\n    bad(borrow bytes)\n",
+            "E116",
+        ),
+        (
+            "fn bad(a borrow Buffer)\n    print(len(a))\nfn main\n    var items = int_list()\n    bad(borrow items)\n",
+            "E103",
+        ),
+        (
+            "fn bad(a borrow Buffer)\n    print(len(a))\nfn main\n    var bytes = buffer()\n    bad(move bytes)\n",
+            "E119",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn native_borrow_example_and_formatter() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/borrow.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"42\n");
+    let output = compiler()
+        .args(["format", "--check"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[test]
+fn float_c_abi_mixes_register_and_stack_arguments() {
+    let directory = tempfile::tempdir().unwrap();
+    let fixture = directory.path().join("fixture.c");
+    let object = directory.path().join("fixture.o");
+    std::fs::write(
+        &fixture,
+        "#include <stdint.h>\ndouble sample_mix(int64_t a, double b, int64_t c, double d, double e) { return (double)a + b * (double)c + d - e; }\n",
+    )
+    .unwrap();
+    let mut cc = if cfg!(windows) {
+        let mut zig = Command::new(std::env::var_os("NIRON_ZIG").unwrap_or_else(|| "zig".into()));
+        zig.args(["cc", "-target", "x86_64-windows-gnu"]);
+        zig
+    } else {
+        Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()))
+    };
+    let output = cc
+        .args(["-std=c11", "-c"])
+        .arg(fixture)
+        .arg("-o")
+        .arg(&object)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/interop/float.nrn");
+    let executable = directory.path().join(if cfg!(windows) {
+        "fixture.exe"
+    } else {
+        "fixture"
+    });
+    let output = compiler()
+        .arg("build")
+        .arg(source)
+        .arg("--library")
+        .arg(object)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let output = Command::new(executable).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"8.25\n");
 }

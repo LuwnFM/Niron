@@ -201,7 +201,7 @@ try {
         (-join ([char[]](0x43c, 0x438, 0x440))) + [char]::ConvertFromUtf32(0x1f33f) + '!!!'
     $null = Invoke-Checked run-core $compiler @('run', $core) -Stdout "$greeting`n15`n27`n42`n0.75`n"
     $coreTests = Join-Path $examples 'core-tests.nrn'
-    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`n5 passed, 0 failed`n"
+    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`nPASS scoped_borrowing`n6 passed, 0 failed`n"
     $null = Invoke-Checked run-core-tests $compiler @('test', $coreTests) -Stdout $expectedTests
     $null = Invoke-Checked run-hello $compiler @('run', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked launch-hello $compiler @('launch', '--', $hello) -Stdout "Hello from Niron!`n42`n"
@@ -226,6 +226,10 @@ try {
     $null = Invoke-Checked ffi-unresolved $compiler @('build', $native, '-o', $nativeExe) -Exit 2 -StderrContains 'sample_add'
     $null = Invoke-Checked ffi-build $compiler @('build', $native, '-o', $nativeExe, '--library', $library)
     $null = Invoke-Checked ffi-rust $nativeExe -Stdout "42`n"
+    $floatExe = Join-Path $outputs 'float.exe'
+    $floatSource = Join-Path $interop 'float.nrn'
+    $null = Invoke-Checked ffi-build-float $compiler @('build', $floatSource, '-o', $floatExe, '--library', $library)
+    $null = Invoke-Checked ffi-float $floatExe -Stdout "8.25`n"
 
     $env:PATH = $original['PATH']
     foreach ($adapter in @(

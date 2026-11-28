@@ -154,6 +154,9 @@ impl<'a> Tokens<'a> {
             Kind::Word(word) if word == "move" && matches!(self.peek(), Some(Kind::Word(_))) => {
                 Expr::Move(self.identifier()?.0)
             }
+            Kind::Word(word) if word == "borrow" && matches!(self.peek(), Some(Kind::Word(_))) => {
+                Expr::Borrow(self.identifier()?.0)
+            }
             Kind::Word(name) if !reserved(&name) => {
                 let member = self.member()?;
                 if self.accept(&Kind::Open) {
@@ -358,8 +361,14 @@ impl Parser<'_> {
             }
             loop {
                 let (name, span) = tokens.identifier()?;
+                let borrowed = tokens.word("borrow");
                 let ty = tokens.ty()?;
-                parameters.push(Parameter { name, span, ty });
+                parameters.push(Parameter {
+                    name,
+                    span,
+                    ty,
+                    borrowed,
+                });
                 if tokens.accept(&Kind::Close) {
                     break;
                 }

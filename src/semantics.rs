@@ -24,6 +24,8 @@ struct Checker<'a> {
     locals: Vec<Type>,
     // None means available. A span records a move on at least one reaching path.
     moved: Vec<Option<Span>>,
+    borrowed_parameters: Vec<LocalId>,
+    active_borrows: Vec<(LocalId, Span)>,
 }
 
 fn builtin(name: &str) -> bool {
@@ -200,6 +202,8 @@ pub fn check(
                 scopes: vec![HashMap::new()],
                 locals: Vec::new(),
                 moved: Vec::new(),
+                borrowed_parameters: Vec::new(),
+                active_borrows: Vec::new(),
             }
             .function(function)
         })
@@ -215,7 +219,24 @@ impl<'a> Checker<'a> {
     fn function(mut self, function: &'a syntax::Function) -> Result<Function, Diagnostic> {
         let mut parameters = Vec::new();
         for parameter in &function.parameters {
-            self.declare(&parameter.name, parameter.span, parameter.ty, false)?;
+            let id = self.declare(&parameter.name, parameter.span, parameter.ty, false)?;
+            if parameter.borrowed {
+                if function.body.is_none() {
+                    return Err(Diagnostic::new(
+                        "E110",
+                        parameter.span,
+                        "external functions cannot borrow Niron resources",
+                    ));
+                }
+                if !parameter.ty.unique() {
+                    return Err(Diagnostic::new(
+                        "E119",
+                        parameter.span,
+                        "only Buffer and IntList parameters can be borrowed",
+                    ));
+                }
+                self.borrowed_parameters.push(id);
+            }
             parameters.push(parameter.ty);
         }
         let Some(statements) = &function.body else {
@@ -226,17 +247,20 @@ impl<'a> Checker<'a> {
                     "external symbol names cannot use the reserved 'niron_' prefix",
                 ));
             }
-            if parameters.iter().any(|ty| *ty != Type::Integer)
-                || !matches!(self.result, Type::Integer | Type::Void)
+            if parameters
+                .iter()
+                .any(|ty| !matches!(ty, Type::Integer | Type::Float64))
+                || !matches!(self.result, Type::Integer | Type::Float64 | Type::Void)
             {
                 return Err(Diagnostic::new(
                     "E110",
                     function.span,
-                    "external functions support Integer parameters and Integer or no result",
+                    "external functions support Integer and Float64 parameters and results, or no result",
                 ));
             }
             return Ok(Function {
                 parameters,
+                borrowed_parameters: Vec::new(),
                 result: self.result,
                 locals: Vec::new(),
                 body: FunctionBody::External(function.name.clone()),
@@ -257,6 +281,7 @@ impl<'a> Checker<'a> {
         }
         Ok(Function {
             parameters,
+            borrowed_parameters: self.borrowed_parameters,
             result: self.result,
             locals: self.locals,
             body: FunctionBody::Defined(body),
@@ -501,8 +526,23 @@ impl<'a> Checker<'a> {
                     ));
                 }
                 self.require_live(local, name, source.span)?;
+                if self.borrowed_parameters.contains(&local.id) {
+                    return Err(Diagnostic::new(
+                        "E119",
+                        source.span,
+                        "a borrowed parameter cannot be moved or returned as an owner",
+                    )
+                    .related(local.declaration));
+                }
                 self.moved[local.id] = Some(source.span);
                 (local.ty, Expr::Move(local.id))
+            }
+            Parsed::Borrow(_) => {
+                return Err(Diagnostic::new(
+                    "E119",
+                    source.span,
+                    "'borrow name' is only allowed as a borrowed function argument",
+                ));
             }
             Parsed::Call(name, values) => return self.call(name, values, source.span),
             Parsed::QualifiedValue(namespace, name) => {
@@ -583,6 +623,14 @@ impl<'a> Checker<'a> {
     }
 
     fn require_live(&self, local: Local, name: &str, span: Span) -> Result<(), Diagnostic> {
+        if let Some((_, borrowed)) = self.active_borrows.iter().find(|(id, _)| *id == local.id) {
+            return Err(Diagnostic::new(
+                "E119",
+                span,
+                format!("'{name}' is already exclusively borrowed by an earlier argument"),
+            )
+            .related(*borrowed));
+        }
         if let Some(moved) = self.moved[local.id] {
             return Err(Diagnostic::new(
                 "E116",
@@ -859,11 +907,38 @@ impl<'a> Checker<'a> {
             )
             .related(definition.span));
         }
-        let arguments = values
-            .iter()
-            .zip(&definition.parameters)
-            .map(|(value, parameter)| self.expect(value, parameter.ty))
-            .collect::<Result<_, _>>()?;
+        let scope = self.active_borrows.len();
+        let mut arguments = Vec::with_capacity(values.len());
+        for (value, parameter) in values.iter().zip(&definition.parameters) {
+            if parameter.borrowed {
+                let syntax::Expr::Borrow(owner) = &value.kind else {
+                    return Err(Diagnostic::new(
+                        "E119",
+                        value.span,
+                        "use 'borrow name' for a borrowed parameter",
+                    )
+                    .related(parameter.span));
+                };
+                let local = self.local(owner).ok_or_else(|| unknown(value.span, owner))?;
+                if local.ty != parameter.ty {
+                    return Err(Diagnostic::new(
+                        "E103",
+                        value.span,
+                        format!("expected {}, found {}", parameter.ty.name(), local.ty.name()),
+                    )
+                    .related(parameter.span));
+                }
+                self.require_live(local, owner, value.span)?;
+                self.active_borrows.push((local.id, value.span));
+                arguments.push(Expression {
+                    ty: local.ty,
+                    kind: Expr::Borrow(local.id),
+                });
+            } else {
+                arguments.push(self.expect(value, parameter.ty)?);
+            }
+        }
+        self.active_borrows.truncate(scope);
         Ok(Expression {
             ty: definition.result,
             kind: Expr::Call(id, arguments),

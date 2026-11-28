@@ -51,3 +51,8 @@ fn failure(reason: &str) -> i64 {
     eprintln!("Niron interop example: {reason}");
     i64::MIN
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_mix(a: i64, b: f64, c: i64, d: f64, e: f64) -> f64 {
+    a as f64 + b * c as f64 + d - e
+}

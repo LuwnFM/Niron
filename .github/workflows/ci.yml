@@ -45,12 +45,13 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           printf '#!/bin/sh\nexec cc -fsanitize=address,undefined -fno-omit-frame-pointer "$@"\n' > "$tmp/cc"
           chmod +x "$tmp/cc"
-          for example in buffers ownership core; do
+          for example in buffers ownership core borrow; do
             CC="$tmp/cc" cargo run --locked -- build "examples/$example.nrn" -o "$tmp/$example"
             ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 "$tmp/$example" > "$tmp/actual"
             case "$example" in
               buffers) printf '1025\n42\n' ;;
               ownership) printf '42\n21\n42\n' ;;
+              borrow) printf '42\n' ;;
               core) printf 'Привет, мир🌿!!!\n15\n27\n42\n0.75\n' ;;
             esac > "$tmp/expected"
             diff -u "$tmp/expected" "$tmp/actual"

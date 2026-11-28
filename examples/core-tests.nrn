@@ -28,3 +28,19 @@ test numeric_conversions
     assert(to_integer(to_float64(9007199254740993)) == 9007199254740992)
     assert(to_int(-9223372036854775808.0) == -9223372036854775807 - 1)
     assert(to_int(9223372036854774784.0) == 9223372036854774784)
+
+fn add_byte(bytes borrow Buffer, value Int)
+    buffer_push(bytes, value)
+
+fn nested_borrow(bytes borrow Buffer, items borrow IntList)
+    add_byte(borrow bytes, 42)
+    list_push(items, buffer_pop(bytes))
+
+test scoped_borrowing
+    var bytes = buffer()
+    var items = int_list()
+    nested_borrow(borrow bytes, borrow items)
+    assert(buffer_empty(bytes))
+    assert(list_pop(items) == 42)
+    add_byte(borrow bytes, 7)
+    assert(buffer_pop(bytes) == 7)
