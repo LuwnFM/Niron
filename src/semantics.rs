@@ -448,12 +448,7 @@ impl<'a> Checker<'a> {
         Ok(())
     }
 
-    fn record_field(
-        &self,
-        id: usize,
-        name: &str,
-        span: Span,
-    ) -> Result<usize, Diagnostic> {
+    fn record_field(&self, id: usize, name: &str, span: Span) -> Result<usize, Diagnostic> {
         let record = &self.symbols.records[id];
         record
             .fields
