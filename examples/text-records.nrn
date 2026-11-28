@@ -1,0 +1,44 @@
+struct Label
+    text Text
+    count Int
+
+struct Entry
+    label Label
+    other Label
+
+fn make(value Text) returns Label
+    return Label(value + "!", 1)
+
+fn change(value Entry) returns Entry
+    var copy = value
+    copy.label.text = copy.label.text + "?"
+    copy.other = copy.label
+    return copy
+
+fn unwind(value Label, depth Int) returns Label
+    if depth == 0
+        return value
+    return unwind(value, depth - 1)
+
+fn main
+    var value = Entry(make("hello"), make("other"))
+    let original = value
+    value = change(value)
+    value.label = value.label
+    value.label.text = value.label.text
+    value = value
+    let detached = value.label.text
+    value.label.text = "replacement" + "!"
+    for i from 0 to 4
+        var item = make("loop")
+        item.text = item.text + "!"
+        if i == 1
+            continue
+        if i == 2
+            break
+    make("discard")
+    let result = unwind(value.other, 3)
+    print(original.label.text)
+    print(value.label.text)
+    print(detached)
+    print(result.text)

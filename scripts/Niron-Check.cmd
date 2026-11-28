@@ -256,6 +256,8 @@ try {
             throw 'unexpected scalar record layout or ABI inventory'
         }
     }
+    $textRecordSource = Join-Path $examples 'text-records.nrn'
+    $null = Invoke-Checked record-text $compiler @('run', $textRecordSource) -Stdout "hello!`nreplacement!`nhello!?`nhello!?`n"
     $nestedSource = Join-Path $examples 'nested-records.nrn'
     $null = Invoke-Checked record-nested $compiler @('run', $nestedSource) -Stdout "40`n41`n42`n"
     $recordSource = Join-Path $examples 'records.nrn'

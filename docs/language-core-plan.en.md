@@ -142,4 +142,6 @@ The checkpoint also adds contextual alias normalization and optional Cranelift o
 
 The development checkpoint implements scalar record declarations and checked layout metadata shared with native lowering. [Record layout preview](record-layout.en.md). Scalar record values are now supported experimentally; module-scoped type resolution and owned fields remain open.
 
-Inline nested scalar records and field paths are included in the development checkpoint; cyclic layouts are rejected. Owned fields and module-scoped types remain open.
+Inline nested scalar records and field paths are included in the development checkpoint; cyclic layouts are rejected. Unique collection fields and module-scoped types remain open.
+
+Text fields now have reference-counted copy, transfer and cleanup semantics in the development branch, including nested records. See [record ownership](record-layout.en.md#text-fields).

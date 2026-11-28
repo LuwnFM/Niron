@@ -1590,7 +1590,7 @@ fn scalar_record_layout_preview_checks_padding_aliases_and_modules() {
 fn rejects_invalid_record_layouts_and_constructor_types() {
     for (source, code) in [
         (
-            "struct Sample\n    name Text\nfn main\n    print(0)\n",
+            "struct Sample\n    name Buffer\nfn main\n    print(0)\n",
             "E121",
         ),
         (
@@ -1788,6 +1788,42 @@ fn rejects_recursive_and_unknown_record_fields() {
         (
             "struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.x.y)\n",
             "E103",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn record_text_ownership_survives_nested_copy_replacement_and_calls() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/text-records.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"hello!\nreplacement!\nhello!?\nhello!?\n");
+    let output = compiler().arg("abi").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["records"][0]["size"], 32);
+    assert_eq!(report["records"][1]["fields"][0]["ty"], "Text");
+    assert_eq!(report["records"][1]["fields"][0]["size"], 8);
+}
+
+#[test]
+fn records_reject_unique_fields_and_foreign_record_results() {
+    for (source, code) in [
+        (
+            "struct A\n    items IntList\nfn main\n    print(0)\n",
+            "E121",
+        ),
+        (
+            "struct A\n    text Text\nextern fn external returns A\nfn main\n    print(0)\n",
+            "E110",
+        ),
+        (
+            "struct A\n    text Text\nfn main\n    let a = A(\"a\")\n    a.text = \"b\"\n",
+            "E105",
         ),
     ] {
         let (output, json) = check(source);

@@ -19,7 +19,7 @@ impl Type {
     }
 
     pub fn needs_drop(self) -> bool {
-        self.unique() || self == Self::Text
+        self.unique() || matches!(self, Self::Text | Self::Record(_))
     }
 
     pub fn from_name(name: &str) -> Option<Self> {

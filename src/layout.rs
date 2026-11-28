@@ -179,7 +179,10 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
             }
             let kind = match &field.ty {
                 TypeRef::Builtin(ty)
-                    if matches!(ty, Type::Integer | Type::Boolean | Type::Float64) =>
+                    if matches!(
+                        ty,
+                        Type::Integer | Type::Boolean | Type::Float64 | Type::Text
+                    ) =>
                 {
                     *ty
                 }
@@ -195,7 +198,7 @@ pub fn check(records: &[&Record]) -> Result<Vec<RecordLayout>, Diagnostic> {
                     return Err(Diagnostic::new(
                         "E121",
                         field.span,
-                        "record fields must be scalar or another scalar record",
+                        "record fields must be Integer, Boolean, Float64, Text or another record",
                     ));
                 }
             };
