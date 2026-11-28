@@ -57,7 +57,13 @@ fn align_up(offset: u64, alignment: u64) -> Option<u64> {
 }
 
 fn record_layout(record: &Record) -> Result<RecordLayout, Diagnostic> {
-    let overflow = || Diagnostic::new("E121", record.span, "record layout exceeds addressable size");
+    let overflow = || {
+        Diagnostic::new(
+            "E121",
+            record.span,
+            "record layout exceeds addressable size",
+        )
+    };
     let mut fields = Vec::new();
     let mut names = BTreeMap::new();
     let mut offset = 0;

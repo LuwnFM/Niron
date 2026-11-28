@@ -1597,10 +1597,7 @@ fn rejects_invalid_record_layouts_and_unimplemented_record_values() {
             "struct Sample\n    x Int\n    x Bool\nfn main\n    print(0)\n",
             "E100",
         ),
-        (
-            "struct Int\n    x Int\nfn main\n    print(0)\n",
-            "E100",
-        ),
+        ("struct Int\n    x Int\nfn main\n    print(0)\n", "E100"),
         (
             "struct Sample\n    x Int\nstruct Sample\n    y Int\nfn main\n    print(0)\n",
             "E100",
