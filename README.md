@@ -260,7 +260,7 @@ cargo test --locked
 ```
 
 
-### Development progress: 0.2 foundation
+### Core implementation
 
 The frontend is separated into AST, lexer, parser and formatter modules. The typed HIR is independent of semantic checking and code generation; local slots retain source types. The backend uses one-byte Boolean values in Niron calls and locals, signed 64-bit Integer values, and native pointers for Text and Buffer. The external C ABI supports signed 64-bit integers and binary64 floating-point numbers. File modules, scoped collection ownership and reference-counted Text are available as a development preview. Exclusive call-scoped borrowing is available for Buffer and IntList; shared references, generics and async remain planned. See [growth criteria](docs/design-growth.en.md).
 
@@ -330,7 +330,7 @@ Save the baseline in UTF-8 before changing code. For Windows PowerShell 5, use t
 
 ### Computational universality (development checkpoint)
 
-A restricted local-owner byte buffer introduces expandable storage: `var tape = buffer()`, `buffer_push(tape, 42)`, `buffer_pop(tape)`, `buffer_empty(tape)`. Two independent buffers plus the existing finite control simulate a Turing-machine tape in the idealized unbounded-storage model. No extra toolchain, general move/borrow syntax, generics or async is needed. The implementation passed native examples, cleanup sanitizer checks and portable-package validation during the 0.1.2 checkpoint. [Proof, constraints and tests](docs/computability.en.md) · [Русский](docs/computability.ru.md).
+A restricted local-owner byte buffer introduces expandable storage: `var tape = buffer()`, `buffer_push(tape, 42)`, `buffer_pop(tape)`, `buffer_empty(tape)`. Two independent buffers plus the existing finite control simulate a Turing-machine tape in the idealized unbounded-storage model. No extra toolchain, general move/borrow syntax, generics or async is needed. The implementation is covered by native examples, cleanup sanitizer checks and portable-package validation. [Proof, constraints and tests](docs/computability.en.md) · [Русский](docs/computability.ru.md).
 
 ## Implementation identity and ecosystem
 
@@ -388,7 +388,7 @@ Compiler and source research includes CPython, Go compiler, rustc/MIR, OpenJDK, 
 
 ## Architecture audit and development plan
 
-The 0.1 foundation is working, not the whole planned language. The following ten parts retain the scope of the original architecture audit, in a reorganized English edition. The full Russian audit and its detailed research text remain available in [README.ru.md](README.ru.md).
+The native compiler and core tooling work, with several resource and interoperability features still experimental. The following sections describe the current architecture and development priorities. See [README.ru.md](README.ru.md) for the Russian edition.
 
 ### 1. Interoperability priorities
 
@@ -442,7 +442,8 @@ HTML/CSS are useful for UI, not direct native calls. C++ and Rust require stable
 | Python and Java process adapters | Working |
 | Direct CPython embedding, JVM/JNI, package/JAR imports | Not implemented |
 | Niron exports, DLL generation, wrapper generation | Not implemented |
-| FFI floats, strings, arrays, structs, pointers, callbacks | Not implemented |
+| Float64 C ABI | Implemented and tested |
+| FFI strings, arrays, structs, pointers, callbacks | Not implemented |
 | External memory ownership and typed errors | Not implemented |
 
 Python: optional CPython API, reference and thread handling, package loading and overhead measurements. Java: JNI Invocation API, objects, JAR and exception handling. Rust: expand C ABI to data, callbacks and explicit errors. C/C++: test real libraries using C-compatible interfaces.
@@ -482,7 +483,7 @@ Start with SQLite after the necessary types and ownership conventions. All exter
 | length/len | Implemented for Text, Buffer and IntList |
 | Indentation, no braces, local type inference, static typing | Implemented |
 | Integer arithmetic, overflow, functions, parameters | Implemented |
-| Branches, loops, immutable bindings | Implemented |
+| Branches, while, integer range for, break, continue, immutable bindings | Implemented |
 | UTF-8 Text | Immutable dynamic text, concatenation and reference-counted cleanup |
 | Explicit multi-file compilation | Implemented with relative imports and aliases |
 | Modules/imports | Experimental relative file imports, aliases and public functions |
@@ -490,13 +491,14 @@ Start with SQLite after the necessary types and ownership conventions. All exter
 | Typed errors | FileStatus implemented; general Result/Option planned |
 | Separate IR | Own typed HIR and Cranelift IR; independent MIR/optimization pipeline planned |
 | JSON diagnostics, formatter | Implemented |
-| Alias help | Partial |
+| Alias help and style | Eight implemented alias pairs; optional full/short style checks |
 | `niron test` | Implemented for named source tests |
 | `check --against` | Full Git-based workflow planned; local `test --against` preview implemented |
 | Mock external resources | Planned |
 | File IO/stdlib | Binary file read/write via Buffer and FileStatus; broader library planned |
 | Microphone/WAV, scheduled bot | Planned |
-| Benchmarks, definition lookup, editor integration | Planned |
+| Benchmarks | Local build/run/size measurement script available |
+| Definition lookup, editor integration | Planned |
 
 </details>
 
@@ -639,7 +641,7 @@ See [Roadmap](#roadmap): 0.2 core; 0.3 resource safety; 0.4 interop; 0.5 practic
 
 Human-friendly (readable syntax), AI-friendly (precise semantics and machine-readable errors), interop-first (existing libraries), standalone (portable native distribution), behavior-first (check changes in observable behavior), native-first (measured performance). The distinctive opportunity is to make verification of changes, including AI-generated changes, as convenient as writing code.
 
-ABI tests must cover both directions, layout/alignment, call conventions, ownership, explicit errors instead of sentinels, load/version failures and exception containment. Test real libraries and synthetic fixtures. For dynamic Text/collections define allocation failure, value layout and cleanup before implementation. Full borrowing can evolve later.
+ABI tests must cover both directions, layout/alignment, call conventions, ownership, explicit errors instead of sentinels, load/version failures and exception containment. Test real libraries and synthetic fixtures. Preserve the implemented Text and collection resource contracts; define layout, allocation failure and cleanup before extending them to aggregate and generic types. Shared references remain planned.
 
 [Core plan](docs/language-core-plan.en.md) · [Growth policy](docs/design-growth.en.md) · [All original references](docs/references.en.md).
 
@@ -647,8 +649,8 @@ ABI tests must cover both directions, layout/alignment, call conventions, owners
 
 [awesome-readme](https://github.com/matiassingers/awesome-readme), [Best-README-Template](https://github.com/othneildrew/Best-README-Template), [Vite](https://github.com/vitejs/vite), [Tauri](https://github.com/tauri-apps/tauri), [Supabase](https://github.com/supabase/supabase), [Appwrite](https://github.com/appwrite/appwrite), [Excalidraw](https://github.com/excalidraw/excalidraw), [Raycast](https://github.com/raycast/extensions), [Motion](https://github.com/motiondivision/motion). Own logo, working release links, grouped badges, Mermaid and collapsible technical tables; no fictional stats or demos.
 
-English is the primary public documentation language. Russian remains supported. The complete historical Russian text is preserved; the English edition reorganizes repetitive material and links to the original detailed studies. See [translation status](docs/localization.md).
+English is the primary public documentation language. Russian remains supported. The Russian edition retains detailed research; the English edition reorganizes repetitive material and links to the underlying studies. See [translation status](docs/localization.md).
 
 ## Release validation
 
-The 0.1.2 computational-universality checkpoint was prepared from a green Windows/Linux CI: 18 integration tests on each OS, 27 portable-package checks with no failures or skips, and Linux address/leak/undefined-behavior sanitizer checks. See [release notes](docs/releases/0.1.2.md). The current version and newer features are listed in the release notes at the top. Physical memory is finite; the universality argument concerns the idealized semantics.
+Windows and Linux CI checks native execution, compiler diagnostics, resource cleanup and interoperability. Windows package self-checks are separate from Rust integration tests. See [the latest release](https://github.com/LuwnFM/Niron/releases/latest) and the release notes linked at the top for version-specific verification; historical results are recorded in the release notes. The computational-universality argument concerns idealized semantics, not infinite physical memory.
