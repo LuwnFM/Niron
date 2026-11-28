@@ -74,7 +74,7 @@ Measure compile time, startup, binary size, RAM, CPU and foreign call latency; c
 
 ### Behavior comparison experiment
 
-Named scenarios, reproducible inputs and observed differences between two Git versions. References: Dafny contracts, P replay, Go fuzz regression inputs, deterministic recording/replay, Unison dependency-aware caching. Proposed check --against baseline runs the same scenarios against both versions, reports stable IDs, inputs, outputs, errors, state or event traces, and distinguishes changed expectations from unexpected regressions. Use mock resources and deterministic clocks; don't assume arbitrary IO is reproducible. Research after library IO, not yet implemented.
+Named scenarios, reproducible inputs and observed differences between two Git versions. References: Dafny contracts, P replay, Go fuzz regression inputs, deterministic recording/replay, Unison dependency-aware caching. Proposed check --against baseline runs the same scenarios against both versions, reports stable IDs, inputs, outputs, errors, state or event traces, and distinguishes changed expectations from unexpected regressions. Use mock resources and deterministic clocks; don't assume arbitrary IO is reproducible. A local named-test observation comparison (`test --against report.json`) is implemented in 0.2.2. The full two-Git-version workflow and deterministic external resource replay remain planned.
 
 ## 9. Source and research catalog
 

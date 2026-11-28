@@ -476,11 +476,11 @@ Start with SQLite after the necessary types and ownership conventions. All exter
 | Modules/imports | Experimental relative file imports, aliases and public functions |
 | Ownership, borrow, automatic cleanup | Buffer and IntList moves, exclusive call-scoped borrowing and scoped cleanup; shared references planned |
 | Typed errors | FileStatus implemented; general Result/Option planned |
-| Separate IR | Partial: typed tree and Cranelift IR |
+| Separate IR | Own typed HIR and Cranelift IR; independent MIR/optimization pipeline planned |
 | JSON diagnostics, formatter | Implemented |
 | Alias help | Partial |
 | `niron test` | Implemented for named source tests |
-| `check --against` | Planned |
+| `check --against` | Full Git-based workflow planned; local `test --against` preview implemented |
 | Mock external resources | Planned |
 | File IO/stdlib | Binary file read/write via Buffer and FileStatus; broader library planned |
 | Microphone/WAV, scheduled bot | Planned |
@@ -488,11 +488,11 @@ Start with SQLite after the necessary types and ownership conventions. All exter
 
 </details>
 
-Original stages 0 and 1 are prototype-complete; 2, 3 and 6 are partial, 4 and 5 are planned. Research ideas are not implemented just because they are referenced.
+Original stages 0 and 1 are prototype-complete; 2, 3, 5 and 6 have partial implementations, and 4 (audio) is planned. Research ideas are not implemented just because they are referenced.
 
 ### 4. Compiler architecture
 
-Current limitations: file modules with explicit relative paths, Integer/Boolean/Float64, immutable Text, single-owner Buffer and IntList, FileStatus; no generic collections or general borrowing, first diagnostic only, Integer-only external parameters, Integer/Void external result, minimal C runtime, process adapters return i64::MIN on failure (ambiguous sentinel). The current tests/cli.rs contains Rust integration tests, including direct launch, typed-local and multi-file regression tests; the portable diagnostic suite has separate checks. Do not confuse test functions with package checks.
+Current limitations: file modules with explicit relative paths, Integer/Boolean/Float64, immutable Text, single-owner Buffer and IntList, FileStatus; no generic collections or shared/persistent references (exclusive call-scoped borrowing is available), first diagnostic only, Integer/Float64 external parameters and Integer/Float64/Void external results, minimal C runtime, process adapters return i64::MIN on failure (ambiguous sentinel). The current tests/cli.rs contains Rust integration tests, including direct launch, typed-local and multi-file regression tests; the portable diagnostic suite has separate checks. Do not confuse test functions with package checks.
 
 Proposed gradual separation (not a rewrite):
 
