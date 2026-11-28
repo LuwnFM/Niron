@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use codegen::{Optimization, Target};
-use syntax::AliasStyle;
 use diagnostic::Diagnostic;
+use syntax::AliasStyle;
 
 const USAGE: &str = "Usage:
   niron check <file.niron|file.nrn> [--source <file>]... [--json]
@@ -83,7 +83,9 @@ fn options(action: Action, arguments: Vec<OsString>) -> Result<Options, String> 
                     arguments.next().ok_or("expected a baseline report path")?,
                 ));
             }
-            (true, Some("--style")) if matches!(action, Action::Format) && alias_style.is_none() => {
+            (true, Some("--style"))
+                if matches!(action, Action::Format) && alias_style.is_none() =>
+            {
                 alias_style = Some(match arguments.next().as_deref().and_then(OsStr::to_str) {
                     Some("preserve") => AliasStyle::Preserve,
                     Some("full") => AliasStyle::Full,
@@ -623,7 +625,9 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     println!(
                         "A parameter 'name borrow Buffer' or 'name borrow IntList' exclusively borrows for one call."
                     );
-                    println!("Pass the collection name or 'borrow name'; it cannot be moved, stored or returned.");
+                    println!(
+                        "Pass the collection name or 'borrow name'; it cannot be moved, stored or returned."
+                    );
                 }
                 Some("for" | "break" | "continue") => {
                     println!("for index from start to end: Integer bounds, end excluded.");

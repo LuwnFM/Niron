@@ -96,7 +96,9 @@ impl<'a> Tokens<'a> {
         if let Some(Kind::Word(name)) = self.peek()
             && let Some(ty) = Type::from_name(name)
         {
-            self.line.tokens[self.next].alias.set(Alias::type_name(name));
+            self.line.tokens[self.next]
+                .alias
+                .set(Alias::type_name(name));
             self.next += 1;
             return Ok(ty);
         }
@@ -138,7 +140,9 @@ impl<'a> Tokens<'a> {
     fn call(&mut self, name: String, member: Option<String>) -> Result<Expr, Diagnostic> {
         if member.is_none() {
             // The unqualified name is immediately before the consumed opening parenthesis.
-            self.line.tokens[self.next - 2].alias.set(Alias::builtin(&name));
+            self.line.tokens[self.next - 2]
+                .alias
+                .set(Alias::builtin(&name));
         }
         let arguments = self.arguments()?;
         Ok(match member {

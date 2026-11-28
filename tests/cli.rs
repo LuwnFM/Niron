@@ -1358,10 +1358,7 @@ fn rejects_invalid_range_and_loop_resource_transfers() {
             "fn main\n    for i from 0.0 to 1\n        print(i)\n",
             "E103",
         ),
-        (
-            "fn main\n    for i from 0 to 1\n        i = 2\n",
-            "E105",
-        ),
+        ("fn main\n    for i from 0 to 1\n        i = 2\n", "E105"),
         (
             "fn main\n    for i from 0 to 1\n        print(i)\n    print(i)\n",
             "E102",
