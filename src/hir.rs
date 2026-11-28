@@ -41,7 +41,7 @@ pub struct Block {
 
 pub enum Statement {
     Store(LocalId, Expression),
-    StoreField(LocalId, usize, usize, Expression),
+    StoreField(LocalId, u64, Expression),
     Own(LocalId, Expression),
     Replace(LocalId, Expression),
     Call(Expression),
@@ -78,7 +78,7 @@ pub enum Expr {
     Text(String),
     Local(LocalId),
     RecordNew(usize, Vec<Expression>),
-    RecordField(LocalId, usize, usize),
+    RecordField(LocalId, u64),
     NewBuffer,
     Move(LocalId),
     NewList,

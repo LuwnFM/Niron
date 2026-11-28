@@ -463,6 +463,24 @@ impl<'a> Checker<'a> {
             })
     }
 
+    fn record_path(
+        &self,
+        mut ty: Type,
+        fields: &[String],
+        span: Span,
+    ) -> Result<(Type, u64), Diagnostic> {
+        let mut offset = 0;
+        for name in fields {
+            let Type::Record(id) = ty else {
+                return Err(Diagnostic::new("E103", span, "expected a record"));
+            };
+            let field = &self.symbols.records[id].fields[self.record_field(id, name, span)?];
+            offset += field.offset;
+            ty = field.kind;
+        }
+        Ok((ty, offset))
+    }
+
     fn statement(
         &mut self,
         source: &'a syntax::Statement,
@@ -507,7 +525,7 @@ impl<'a> Checker<'a> {
             }
             Parsed::AssignField {
                 name,
-                field,
+                fields,
                 span,
                 value,
             } => {
@@ -518,12 +536,9 @@ impl<'a> Checker<'a> {
                             .related(local.declaration),
                     );
                 }
-                let Type::Record(id) = local.ty else {
-                    return Err(Diagnostic::new("E103", *span, "expected a record"));
-                };
-                let field = self.record_field(id, field, *span)?;
-                let checked = self.expect(value, self.symbols.records[id].fields[field].kind)?;
-                Statement::StoreField(local.id, id, field, checked)
+                let (ty, offset) = self.record_path(local.ty, fields, *span)?;
+                let checked = self.expect(value, ty)?;
+                Statement::StoreField(local.id, offset, checked)
             }
             Parsed::Call(call) => {
                 let checked = self.expression(call)?;
@@ -718,17 +733,20 @@ impl<'a> Checker<'a> {
                 ));
             }
             Parsed::Call(name, values) => return self.call(name, values, source.span),
-            Parsed::QualifiedValue(namespace, name) => {
+            Parsed::QualifiedValue(namespace, fields) => {
                 if let Some(local) = self.local(namespace)
-                    && let Type::Record(id) = local.ty
+                    && matches!(local.ty, Type::Record(_))
                 {
-                    let record = &self.symbols.records[id];
-                    let field = self.record_field(id, name, source.span)?;
+                    let (ty, offset) = self.record_path(local.ty, fields, source.span)?;
                     return Ok(Expression {
-                        ty: record.fields[field].kind,
-                        kind: Expr::RecordField(local.id, id, field),
+                        ty,
+                        kind: Expr::RecordField(local.id, offset),
                     });
                 }
+                if fields.len() != 1 {
+                    return Err(unknown(source.span, &format!("{namespace}.{}", fields.join("."))));
+                }
+                let name = &fields[0];
                 let status = match (namespace.as_str(), name.as_str()) {
                     ("FileStatus", "ok") => FileStatus::Ok,
                     ("FileStatus", "not_found") => FileStatus::NotFound,

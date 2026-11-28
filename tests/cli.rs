@@ -1732,3 +1732,66 @@ fn record_field_mutation_checks_binding_and_field_types() {
         assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }
+
+#[test]
+fn nested_record_layout_and_value_operations() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("nested.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Outer\n",
+            "    active Bool\n",
+            "    inner Inner\n",
+            "    other Inner\n",
+            "struct Inner\n",
+            "    count Int\n",
+            "    flag Bool\n",
+            "fn increment(value Outer) returns Outer\n",
+            "    var result = value\n",
+            "    result.inner.count = result.inner.count + 1\n",
+            "    return result\n",
+            "fn main\n",
+            "    var a = Outer(true, Inner(40, false), Inner(8, true))\n",
+            "    let original = a\n",
+            "    a = increment(a)\n",
+            "    a.other = a.inner\n",
+            "    a.inner.count = 42\n",
+            "    let inner = a.inner\n",
+            "    print(original.inner.count)\n",
+            "    print(a.other.count)\n",
+            "    print(inner.count)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n41\n42\n");
+    let output = compiler().arg("abi").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["records"][0]["size"], 16);
+    assert_eq!(report["records"][1]["size"], 40);
+    assert_eq!(report["records"][1]["fields"][1]["offset"], 8);
+    assert_eq!(report["records"][1]["fields"][1]["ty"], "Inner");
+}
+
+#[test]
+fn rejects_recursive_and_unknown_record_fields() {
+    for (source, code) in [
+        ("struct A\n    a A\nfn main\n    print(0)\n", "E121"),
+        (
+            "struct A\n    b B\nstruct B\n    a A\nfn main\n    print(0)\n",
+            "E121",
+        ),
+        ("struct A\n    a Missing\nfn main\n    print(0)\n", "E103"),
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.x.y)\n",
+            "E103",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}

@@ -93,7 +93,7 @@ pub struct Record {
 pub struct Field {
     pub name: String,
     pub span: Span,
-    pub ty: Type,
+    pub ty: TypeRef,
 }
 
 pub struct Import {
@@ -140,7 +140,7 @@ pub enum Statement {
     },
     AssignField {
         name: String,
-        field: String,
+        fields: Vec<String>,
         span: Span,
         value: Expression,
     },
@@ -181,7 +181,7 @@ pub enum Expr {
     Borrow(String),
     Call(String, Vec<Expression>),
     QualifiedCall(String, String, Vec<Expression>),
-    QualifiedValue(String, String),
+    QualifiedValue(String, Vec<String>),
     Negate(Box<Expression>),
     Binary(Operator, Box<Expression>, Box<Expression>),
 }

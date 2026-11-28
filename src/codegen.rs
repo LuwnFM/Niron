@@ -380,13 +380,10 @@ impl Generator<'_, '_> {
                         self.builder.def_var(variable, saved);
                     }
                 }
-                Statement::StoreField(local, id, field, value) => {
+                Statement::StoreField(local, offset, value) => {
                     let saved = self.value(value)?;
                     let address = self.builder.use_var(self.variables[*local]);
-                    let offset = self.records[*id].fields[*field].offset as i32;
-                    self.builder
-                        .ins()
-                        .store(MemFlags::new(), saved, address, offset);
+                    self.store_field(value.ty, saved, address, *offset);
                 }
                 Statement::Own(local, value) => {
                     let saved = self.value(value)?;
@@ -542,16 +539,27 @@ impl Generator<'_, '_> {
 
     fn copy_record(&mut self, id: usize, source: Value, destination: Value) {
         let pointer = self.module.target_config().pointer_type();
-        for field in &self.records[id].fields {
+        for &(ty, offset) in &self.records[id].leaves {
             let value = self.builder.ins().load(
-                value_type(field.kind, pointer),
+                value_type(ty, pointer),
                 MemFlags::new(),
                 source,
-                field.offset as i32,
+                offset as i32,
             );
             self.builder
                 .ins()
-                .store(MemFlags::new(), value, destination, field.offset as i32);
+                .store(MemFlags::new(), value, destination, offset as i32);
+        }
+    }
+
+    fn store_field(&mut self, ty: Type, value: Value, address: Value, offset: u64) {
+        if let Type::Record(id) = ty {
+            let destination = self.builder.ins().iadd_imm(address, offset as i64);
+            self.copy_record(id, value, destination);
+        } else {
+            self.builder
+                .ins()
+                .store(MemFlags::new(), value, address, offset as i32);
         }
     }
 
@@ -605,24 +613,24 @@ impl Generator<'_, '_> {
                 let address = record_slot(&mut self.builder, pointer, &self.records[*id]);
                 for (index, expression) in fields.iter().enumerate() {
                     let value = self.value(expression)?;
-                    self.builder.ins().store(
-                        MemFlags::new(),
-                        value,
-                        address,
-                        self.records[*id].fields[index].offset as i32,
-                    );
+                    let offset = self.records[*id].fields[index].offset;
+                    self.store_field(expression.ty, value, address, offset);
                 }
                 address
             }
-            Expr::RecordField(local, id, field) => {
+            Expr::RecordField(local, offset) => {
                 let address = self.builder.use_var(self.variables[*local]);
-                let pointer = self.module.target_config().pointer_type();
-                self.builder.ins().load(
-                    value_type(expression.ty, pointer),
-                    MemFlags::new(),
-                    address,
-                    self.records[*id].fields[*field].offset as i32,
-                )
+                if matches!(expression.ty, Type::Record(_)) {
+                    self.builder.ins().iadd_imm(address, *offset as i64)
+                } else {
+                    let pointer = self.module.target_config().pointer_type();
+                    self.builder.ins().load(
+                        value_type(expression.ty, pointer),
+                        MemFlags::new(),
+                        address,
+                        *offset as i32,
+                    )
+                }
             }
             Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
             Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),

@@ -149,6 +149,14 @@ impl<'a> Tokens<'a> {
         }
     }
 
+    fn field_path(&mut self, first: String) -> Result<Vec<String>, Diagnostic> {
+        let mut fields = vec![first];
+        while let Some(field) = self.member()? {
+            fields.push(field);
+        }
+        Ok(fields)
+    }
+
     fn call(&mut self, name: String, member: Option<String>) -> Result<Expr, Diagnostic> {
         if member.is_none() {
             // The unqualified name is immediately before the consumed opening parenthesis.
@@ -188,7 +196,8 @@ impl<'a> Tokens<'a> {
                 if self.accept(&Kind::Open) {
                     self.call(name, member)?
                 } else if let Some(member) = member {
-                    Expr::QualifiedValue(name, member)
+                    let fields = self.field_path(member)?;
+                    Expr::QualifiedValue(name, fields)
                 } else {
                     Expr::Name(name)
                 }
@@ -347,11 +356,12 @@ impl Parser<'_> {
                     }
                 } else {
                     let member = tokens.member()?;
-                    if tokens.accept(&Kind::Assign) {
-                        let field = member.ok_or_else(|| tokens.expected("expected a field"))?;
+                    if member.is_some() && tokens.peek() != Some(&Kind::Open) {
+                        let fields = tokens.field_path(member.expect("a field path has a first field"))?;
+                        tokens.required(Kind::Assign, "expected '=' after the field path")?;
                         Statement::AssignField {
                             name,
-                            field,
+                            fields,
                             span,
                             value: tokens.expression(1)?,
                         }
@@ -422,7 +432,7 @@ impl Parser<'_> {
             check_indent(line, 4)?;
             let mut tokens = Tokens::new(self.take_line());
             let (name, span) = tokens.identifier()?;
-            let ty = tokens.ty()?;
+            let ty = tokens.type_ref()?;
             tokens.finish()?;
             fields.push(Field { name, span, ty });
         }
