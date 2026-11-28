@@ -68,8 +68,8 @@ impl Report {
     }
 
     pub fn read(path: &Path, filter: &Option<String>) -> Result<Self, String> {
-        let bytes = fs::read(path)
-            .map_err(|error| format!("could not read baseline report: {error}"))?;
+        let bytes =
+            fs::read(path).map_err(|error| format!("could not read baseline report: {error}"))?;
         let report: Self = serde_json::from_slice(&bytes)
             .map_err(|error| format!("invalid baseline test report: {error}"))?;
         if report.schema != SCHEMA {
@@ -101,7 +101,10 @@ impl Report {
         let mut result = BTreeMap::new();
         for case in &self.tests {
             if result.insert(case.name.as_str(), case).is_some() {
-                return Err(format!("ambiguous test name '{}'; use unique names for comparison", case.name));
+                return Err(format!(
+                    "ambiguous test name '{}'; use unique names for comparison",
+                    case.name
+                ));
             }
         }
         Ok(result)

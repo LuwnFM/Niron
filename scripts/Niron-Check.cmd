@@ -203,6 +203,17 @@ try {
     $coreTests = Join-Path $examples 'core-tests.nrn'
     $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`nPASS scoped_borrowing`n6 passed, 0 failed`n"
     $null = Invoke-Checked run-core-tests $compiler @('test', $coreTests) -Stdout $expectedTests
+    $baseline = Invoke-Checked behavior-baseline $compiler @('test', $coreTests, '--json')
+    if ($baseline) {
+        $compared = Invoke-Checked behavior-compare $compiler @('test', $coreTests, '--against', $baseline, '--json')
+        if ($compared) {
+            $comparison = ([IO.File]::ReadAllText($compared, $utf8) | ConvertFrom-Json).comparison
+            if (-not $comparison.ok -or @($comparison.cases).Count -ne 6 -or
+                @($comparison.cases | Where-Object { $_.status -cne 'unchanged' }).Count -ne 0) {
+                throw 'unexpected behavior comparison result'
+            }
+        }
+    }
     $null = Invoke-Checked run-hello $compiler @('run', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked launch-hello $compiler @('launch', '--', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked direct-control $compiler @($control) -Stdout "0`n$one`n2`n"

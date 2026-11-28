@@ -327,14 +327,17 @@ fn run_tests(
         .as_ref()
         .map(|path| behavior::Report::read(path, &options.filter))
         .transpose()?;
-    if selected.is_empty() {
+    if selected.is_empty() && baseline.is_none() {
         return Err("no test matches --filter".into());
     }
     if baseline.is_some() {
         let mut names = std::collections::BTreeSet::new();
         for case in &selected {
             if !names.insert(&case.name) {
-                return Err(format!("ambiguous test name '{}'; use unique names for comparison", case.name));
+                return Err(format!(
+                    "ambiguous test name '{}'; use unique names for comparison",
+                    case.name
+                ));
             }
         }
     }

@@ -1224,7 +1224,11 @@ fn compares_named_test_observations_and_distinguishes_changed_scenarios() {
         ),
     )
     .unwrap();
-    let output = compiler().args(["test", "--json"]).arg(&source).output().unwrap();
+    let output = compiler()
+        .args(["test", "--json"])
+        .arg(&source)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{output:?}");
     std::fs::write(&baseline, &output.stdout).unwrap();
     let output = compiler()
@@ -1257,7 +1261,10 @@ fn compares_named_test_observations_and_distinguishes_changed_scenarios() {
     assert_eq!(json["ok"], false);
     let cases = json["comparison"]["cases"].as_array().unwrap();
     assert_eq!(
-        cases.iter().map(|case| case["status"].as_str().unwrap()).collect::<Vec<_>>(),
+        cases
+            .iter()
+            .map(|case| case["status"].as_str().unwrap())
+            .collect::<Vec<_>>(),
         vec!["added", "scenario_changed", "missing", "changed"]
     );
     assert_eq!(cases[3]["differences"], serde_json::json!(["stdout"]));
@@ -1270,4 +1277,14 @@ fn compares_named_test_observations_and_distinguishes_changed_scenarios() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("filters differ"));
+
+    std::fs::write(&baseline, b"{}").unwrap();
+    let output = compiler()
+        .args(["test", "--json", "--against"])
+        .arg(&baseline)
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("invalid baseline test report"));
 }
