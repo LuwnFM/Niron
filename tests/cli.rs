@@ -1291,3 +1291,60 @@ fn compares_named_test_observations_and_distinguishes_changed_scenarios() {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert!(String::from_utf8_lossy(&output.stderr).contains("invalid baseline test report"));
 }
+
+#[test]
+fn full_and_short_spellings_share_native_behavior_and_help() {
+    let directory = tempfile::tempdir().unwrap();
+    let module = directory.path().join("helper.nrn");
+    let source = directory.path().join("main.nrn");
+    for (helper, main) in [
+        (
+            "public function scale(value Integer) returns Integer\n    return value * 2\n",
+            concat!(
+                "import \"helper.nrn\" as helper\n",
+                "function main\n",
+                "    variable value = helper.scale(to_integer(21.75))\n",
+                "    let flag = value == 42\n",
+                "    if flag\n",
+                "        print(value)\n",
+                "    print(length(\"abc\"))\n",
+                "    print(flag)\n",
+            ),
+        ),
+        (
+            "pub fn scale(value Int) returns Int\n    return value * 2\n",
+            concat!(
+                "import \"helper.nrn\" as helper\n",
+                "fn main\n",
+                "    var value = helper.scale(to_int(21.75))\n",
+                "    let flag = value == 42\n",
+                "    if flag\n",
+                "        prnt(value)\n",
+                "    prnt(len(\"abc\"))\n",
+                "    prnt(flag)\n",
+            ),
+        ),
+    ] {
+        std::fs::write(&module, helper).unwrap();
+        std::fs::write(&source, main).unwrap();
+        let output = run(&source);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"42\n3\ntrue\n");
+    }
+
+    for (full, short) in [
+        ("function", "fn"),
+        ("variable", "var"),
+        ("public", "pub"),
+        ("Integer", "Int"),
+        ("Boolean", "Bool"),
+        ("print", "prnt"),
+        ("length", "len"),
+        ("to_integer", "to_int"),
+    ] {
+        let full = compiler().args(["help", full]).output().unwrap();
+        let short = compiler().args(["help", short]).output().unwrap();
+        assert!(full.status.success() && short.status.success());
+        assert_eq!(full.stdout, short.stdout);
+    }
+}

@@ -6,7 +6,7 @@ Draft 0.1 specification and implementation plan. Source extensions .niron and .n
 
 ## 1. Abbreviations and sources
 
-Current pairs are Integer/Int, Boolean/Bool, function/fn, variable/var, public/pub and print/prnt. Int and Bool are recognized in type positions and remain available as identifiers elsewhere. microphone/mic belongs to the future audio module. length/len count Unicode code points in Text, bytes in Buffer, and elements in IntList; text_bytes counts encoded UTF-8 bytes. Keywords normalize in parsing, library aliases resolve to one symbol, import as creates local name. Formatter preserves spelling; canonical names in help/definitions/JSON, original spelling in diagnostics.
+Current pairs are Integer/Int, Boolean/Bool, function/fn, variable/var, public/pub, print/prnt, length/len and to_integer/to_int. Int and Bool are recognized in type positions and remain available as identifiers elsewhere. microphone/mic belongs to the future audio module. length/len count Unicode code points in Text, bytes in Buffer, and elements in IntList; text_bytes counts encoded UTF-8 bytes. Keywords normalize in parsing, library aliases resolve to one symbol, import as creates local name. Formatter preserves spelling; canonical names in help/definitions/JSON, original spelling in diagnostics.
 
 References: Python builtin names; Go variable declarations and package aliases; Rust fn/mut/pub; Java local inference; JavaScript import as; TypeScript imported/exported types; HTML abbr; Vale generational references; Valen Rust interop; Austral linear resources; Mojo argument modes; Zig allocators and comptime. [Full sources and research](references.en.md).
 
@@ -26,7 +26,7 @@ fn main
 
 main is entry, no arguments or result; four-space blocks, blank and comment-only lines do not change nesting; LF/CRLF equivalent. No colons or braces for blocks. Calls use parentheses; parameterless declarations omit empty parentheses. Typed declaration: function add(left Integer, right Integer) returns Integer. Local types inferred; parameters explicit; no declared result means Void. Check all return paths. Earlier print without parentheses remains a research alternative, not current syntax. Compare one/multiple arguments, negative values, nested calls and line breaks before reconsidering.
 
-Core: signed i64, Boolean, UTF-8 Text literals, let/var, functions, if/else, while, return, arithmetic and comparisons, print. Checked overflow/division errors, definite initialization, fixed binding type, explicit Boolean conditions, left-to-right evaluation with conventional precedence. Dynamic strings next only after resource model and layout.
+Core: signed i64, Boolean, UTF-8 Text literals, let/var, functions, if/else, while, return, arithmetic and comparisons, print. Checked overflow/division errors, definite initialization, fixed binding type, explicit Boolean conditions, left-to-right evaluation with conventional precedence. Dynamic Text, Buffer and IntList have implemented layouts and resource rules; generic collections remain planned.
 
 ## 3. Compiler architecture
 
@@ -120,8 +120,12 @@ Immutable Text uses shared storage with automatic reference counting and keeps U
 
 ## Numeric conversion checkpoint
 
-Explicit `to_float64(Integer)` rounds to the nearest binary64 value, ties to even. `to_integer(Float64)` and its alias `to_int` truncate toward zero; the input must be finite and in the interval [-2^63, 2^63). Invalid values terminate with R009, like checked arithmetic. Conversion names are reserved built-ins; implicit mixed arithmetic remains disallowed. This provides numeric normalization for byte-buffer and future audio calculations without new grammar. Ordinary numeric conversions do not yet define the FFI for Float64.
+Explicit `to_float64(Integer)` rounds to the nearest binary64 value, ties to even. `to_integer(Float64)` and its alias `to_int` truncate toward zero; the input must be finite and in the interval [-2^63, 2^63). Invalid values terminate with R009, like checked arithmetic. Conversion names are reserved built-ins; implicit mixed arithmetic remains disallowed. This provides numeric normalization for byte-buffer and future audio calculations without new grammar. Ordinary numeric conversions do not define FFI semantics; the subsequent 0.2.2 checkpoint implements scalar Float64 C ABI.
 
 ## 0.2.2 resource and behavior checkpoint
 
 Explicit exclusive call-scoped borrowing for Buffer and IntList, Integer/Float64 C ABI and `niron test --against report.json` are available in this preview. See [the precise contract](core-0.2.2.en.md). General typed results, file handles, shared references, full two-version Git comparison, fixed external resource adapters and application milestones remain open.
+
+## Implementation identity and ecosystem checkpoint
+
+See [implementation identity](implementation-identity.en.md) for the comparison with rustc 1.93.0, verified alias rules, remaining tooling gaps and the proposed sequence through 1.0. This supplements the core plan; no new syntax is declared implemented by the comparison.

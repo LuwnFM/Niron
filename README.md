@@ -332,6 +332,12 @@ Save the baseline in UTF-8 before changing code. For Windows PowerShell 5, use t
 
 A restricted local-owner byte buffer introduces expandable storage: `var tape = buffer()`, `buffer_push(tape, 42)`, `buffer_pop(tape)`, `buffer_empty(tape)`. Two independent buffers plus the existing finite control simulate a Turing-machine tape in the idealized unbounded-storage model. No extra toolchain, general move/borrow syntax, generics or async is needed. The implementation passed native examples, cleanup sanitizer checks and portable-package validation during the 0.1.2 checkpoint. [Proof, constraints and tests](docs/computability.en.md) · [Русский](docs/computability.ru.md).
 
+## Implementation identity and ecosystem
+
+Niron has its own line-oriented lexer, indentation parser, AST, type/resource checker, typed HIR, native lowering, formatter and behavior comparison. These implement Niron's semantics; Cranelift and the linker remain external components. Conventional algorithms are deliberately reused where suitable. The objective is a coherent readable native language with explicit resource boundaries, equivalent full/short names and built-in behavior checks, not novelty in every algorithm.
+
+[Implementation comparison with Rust 1.93.0, abbreviation contract, tool status and roadmap](docs/implementation-identity.en.md) · [Русский](docs/implementation-identity.ru.md).
+
 ## Design growth risk
 
 **Ownership, generics and async must not erode Python-like readability.** Safety and static semantics remain non-negotiable. Establish modules, type representation and minimal resource lifetime/cleanup before dynamic strings and collections. Add generics after core types; infer obvious arguments and demand explicit constraints only where necessary. Introduce async after resource safety and a real bot use case, with clear cancellation, error and scheduling semantics.
