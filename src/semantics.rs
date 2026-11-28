@@ -46,6 +46,9 @@ fn builtin(name: &str) -> bool {
             | "len"
             | "text_bytes"
             | "assert"
+            | "to_float64"
+            | "to_integer"
+            | "to_int"
     )
 }
 
@@ -769,6 +772,19 @@ impl<'a> Checker<'a> {
         if matches!(name, "length" | "len" | "text_bytes") {
             Self::arity(name, values, 1, span)?;
             return self.length(name, &values[0]);
+        }
+        if matches!(name, "to_float64" | "to_integer" | "to_int") {
+            Self::arity(name, values, 1, span)?;
+            let (input, output) = if name == "to_float64" {
+                (Type::Integer, Type::Float64)
+            } else {
+                (Type::Float64, Type::Integer)
+            };
+            let argument = self.expect(&values[0], input)?;
+            return Ok(Expression {
+                ty: output,
+                kind: Expr::Convert(Box::new(argument)),
+            });
         }
         if name == "assert" {
             Self::arity(name, values, 1, span)?;

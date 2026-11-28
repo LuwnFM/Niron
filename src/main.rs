@@ -22,7 +22,7 @@ const USAGE: &str = "Usage:
   niron launch <file.niron|file.nrn> (pause in an interactive console)
   niron <file.niron|file.nrn> (same as launch)
   niron format <file.niron|file.nrn> [--check]
-  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|FileStatus|file_read|file_write|IntList|Float64|length|len|text_bytes|test|assert]
+  niron help [function|fn|print|prnt|variable|var|public|pub|Integer|Int|Boolean|Bool|Text|Buffer|buffer|move|FileStatus|file_read|file_write|IntList|Float64|to_float64|to_integer|to_int|length|len|text_bytes|test|assert]
 ";
 
 enum Action {
@@ -495,9 +495,13 @@ fn cli(mut arguments: impl Iterator<Item = OsString>) -> Result<u8, String> {
                     );
                     println!("text_bytes counts UTF-8 bytes.");
                 }
-                Some("Float64") => println!(
-                    "Float64 is an IEEE 754 binary64 number. Use decimal literals such as 1.25."
-                ),
+                Some("Float64" | "to_float64" | "to_integer" | "to_int") => {
+                    println!("Float64 is an IEEE 754 binary64 number.");
+                    println!("to_float64(Integer) rounds to nearest, ties to even.");
+                    println!(
+                        "to_integer (to_int) truncates Float64 toward zero; invalid values fail with R009."
+                    );
+                }
                 Some(
                     "IntList" | "int_list" | "list_push" | "list_pop" | "list_get" | "list_set",
                 ) => {

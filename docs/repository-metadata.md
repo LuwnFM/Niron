@@ -12,7 +12,7 @@ https://luwnfm.github.io/Niron/
 
 **Topics**
 
-programming-language, compiler, native-code, systems-programming, rust, cranelift, ffi, c-abi, windows, linux, x86-64, cli, static-typing, portable, language-design, developer-tools
+niron, programming-language, compiler, compiler-construction, compiled-language, language-design, static-typing, type-inference, native-code, rust, cranelift, cross-platform, cross-compilation, developer-tools, ffi, c-abi, cli, portable, windows, linux
 
 Show Releases. Show Packages only when real packages exist. Issues enabled; Discussions optional. Compiler GPL-3.0-only, runtime Apache-2.0, examples MIT, original technical prose CC BY 4.0. Public founder alias LuwnFM.
 

@@ -151,6 +151,16 @@ void niron_print_float(double value) {
     print_line((const unsigned char *)bytes, (size_t)length);
 }
 
+int64_t niron_float_to_integer(double value) {
+    // The upper bound is exclusive: INT64_MAX rounds up to 2^63 as binary64.
+    // Negating the range predicate also rejects NaN and both infinities.
+    if (!(value >= -9223372036854775808.0 && value < 9223372036854775808.0)) {
+        fputs("Niron runtime error [R009]: Float64 cannot be converted to Integer\n", stderr);
+        exit(1);
+    }
+    return (int64_t)value;
+}
+
 void niron_assert(int64_t condition) {
     if (condition) return;
     fputs("Niron runtime error [R007]: assertion failed\n", stderr);

@@ -201,7 +201,7 @@ try {
         (-join ([char[]](0x43c, 0x438, 0x440))) + [char]::ConvertFromUtf32(0x1f33f) + '!!!'
     $null = Invoke-Checked run-core $compiler @('run', $core) -Stdout "$greeting`n15`n27`n42`n0.75`n"
     $coreTests = Join-Path $examples 'core-tests.nrn'
-    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`n4 passed, 0 failed`n"
+    $expectedTests = "PASS unicode_lengths`nPASS integer_list`nPASS fractional_arithmetic`nPASS list_growth`nPASS numeric_conversions`n5 passed, 0 failed`n"
     $null = Invoke-Checked run-core-tests $compiler @('test', $coreTests) -Stdout $expectedTests
     $null = Invoke-Checked run-hello $compiler @('run', $hello) -Stdout "Hello from Niron!`n42`n"
     $null = Invoke-Checked launch-hello $compiler @('launch', '--', $hello) -Stdout "Hello from Niron!`n42`n"

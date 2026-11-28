@@ -95,10 +95,11 @@ enum Runtime {
     ListLength,
     ListDrop,
     Assert,
+    FloatToInteger,
 }
 
 impl Runtime {
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 34] = [
         Self::PrintInteger,
         Self::PrintBoolean,
         Self::PrintText,
@@ -132,6 +133,7 @@ impl Runtime {
         Self::ListLength,
         Self::ListDrop,
         Self::Assert,
+        Self::FloatToInteger,
     ];
 
     fn declaration(self) -> (&'static str, &'static [Type], Type) {
@@ -172,6 +174,7 @@ impl Runtime {
             Self::ListLength => ("niron_list_length", &[IntList], Integer),
             Self::ListDrop => ("niron_list_drop", &[IntList], Void),
             Self::Assert => ("niron_assert", &[Integer], Void),
+            Self::FloatToInteger => ("niron_float_to_integer", &[Float64], Integer),
         }
     }
 }
@@ -522,6 +525,14 @@ impl Generator<'_, '_> {
                 let condition = self.builder.ins().uextend(I64, condition);
                 self.call(self.runtime[Runtime::Assert as usize], &[condition]);
                 return Ok(None);
+            }
+            Expr::Convert(argument) => {
+                let value = self.value(argument)?;
+                if expression.ty == Type::Float64 {
+                    self.builder.ins().fcvt_from_sint(F64, value)
+                } else {
+                    self.runtime_value(Runtime::FloatToInteger, &[value])
+                }
             }
             Expr::Negate(value) => {
                 let value = self.value(value)?;

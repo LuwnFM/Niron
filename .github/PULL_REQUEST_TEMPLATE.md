@@ -13,6 +13,8 @@ What changes and why? / Что меняется и зачем?
 - [ ] Growth criteria in docs/design-growth.en.md checked / Критерии простоты и безопасности проверены (language changes)
 - [ ] Maintainer verified external contribution rights per CLA.md / Права внешнего вклада проверены (not a CLA signature)
 
+- [ ] Publication privacy review completed / Проверена приватность публикуемых изменений и метаданных (PR, commits, assets)
+
 ## Limitations / Ограничения
 
 Untested platforms, behavior changes, dependencies and risks / Непроверенные платформы, изменения поведения, зависимости и риски.

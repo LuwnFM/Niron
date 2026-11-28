@@ -6,7 +6,7 @@ Draft 0.1 specification and implementation plan. Source extensions .niron and .n
 
 ## 1. Abbreviations and sources
 
-Current pairs are Integer/Int, Boolean/Bool, function/fn, variable/var, public/pub and print/prnt. Int and Bool are recognized in type positions and remain available as identifiers elsewhere. microphone/mic belongs to the future audio module. length/len awaits distinct element, byte and text-length semantics. Keywords normalize in parsing, library aliases resolve to one symbol, import as creates local name. Formatter preserves spelling; canonical names in help/definitions/JSON, original spelling in diagnostics.
+Current pairs are Integer/Int, Boolean/Bool, function/fn, variable/var, public/pub and print/prnt. Int and Bool are recognized in type positions and remain available as identifiers elsewhere. microphone/mic belongs to the future audio module. length/len count Unicode code points in Text, bytes in Buffer, and elements in IntList; text_bytes counts encoded UTF-8 bytes. Keywords normalize in parsing, library aliases resolve to one symbol, import as creates local name. Formatter preserves spelling; canonical names in help/definitions/JSON, original spelling in diagnostics.
 
 References: Python builtin names; Go variable declarations and package aliases; Rust fn/mut/pub; Java local inference; JavaScript import as; TypeScript imported/exported types; HTML abbr; Vale generational references; Valen Rust interop; Austral linear resources; Mojo argument modes; Zig allocators and comptime. [Full sources and research](references.en.md).
 
@@ -117,3 +117,7 @@ A Buffer has one owner. Parameters and results transfer ownership, and named own
 ## 0.2.0 core preview
 
 Immutable Text uses shared storage with automatic reference counting and keeps UTF-8 valid. Concatenation produces Text. The compiler releases references on ordinary exits and after temporary uses. IntList reuses single-owner movement and release rules. Float64 uses native binary64 arithmetic. Named tests run as isolated native processes with optional JSON. [Release details](releases/0.2.0.md).
+
+## Numeric conversion checkpoint
+
+Explicit `to_float64(Integer)` rounds to the nearest binary64 value, ties to even. `to_integer(Float64)` and its alias `to_int` truncate toward zero; the input must be finite and in the interval [-2^63, 2^63). Invalid values terminate with R009, like checked arithmetic. Conversion names are reserved built-ins; implicit mixed arithmetic remains disallowed. This provides numeric normalization for byte-buffer and future audio calculations without new grammar. Ordinary numeric conversions do not yet define the FFI for Float64.

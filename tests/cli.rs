@@ -1065,5 +1065,39 @@ fn test_runner_reports_failures_continues_and_isolates_working_directories() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/core-tests.nrn");
     let example = compiler().arg("test").arg(example).output().unwrap();
     assert!(example.status.success(), "{example:?}");
-    assert!(String::from_utf8_lossy(&example.stdout).ends_with("4 passed, 0 failed\n"));
+    assert!(String::from_utf8_lossy(&example.stdout).ends_with("5 passed, 0 failed\n"));
+}
+
+#[test]
+fn rejects_invalid_numeric_conversions() {
+    for (expression, code) in [
+        ("to_float64(1.0)", "E103"),
+        ("to_integer(1)", "E103"),
+        ("to_int(true)", "E103"),
+        ("to_float64()", "E104"),
+        ("to_int(1.0, 2.0)", "E104"),
+    ] {
+        let (output, json) = check(&format!("fn main\n    print({expression})\n"));
+        assert_eq!(output.status.code(), Some(1), "{json}");
+        assert_eq!(json["diagnostics"][0]["code"], code);
+    }
+
+    let (output, json) = check("fn to_int\n    print(0)\nfn main\n    print(1)\n");
+    assert_eq!(output.status.code(), Some(1), "{json}");
+    assert_eq!(json["diagnostics"][0]["code"], "E100");
+
+    for expression in [
+        "9223372036854775808.0",
+        "-9223372036854777856.0",
+        "0.0 / 0.0",
+        "1.0 / 0.0",
+        "-1.0 / 0.0",
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("conversion.nrn");
+        std::fs::write(&file, format!("fn main\n    print(to_int({expression}))\n")).unwrap();
+        let output = run(&file);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("R009"));
+    }
 }

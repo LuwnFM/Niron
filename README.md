@@ -15,7 +15,7 @@
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
 <p align="center"><a href="https://luwnfm.github.io/Niron/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
 
-**Release notes** [v0.2.0](docs/releases/0.2.0.md)
+**Release notes** [v0.2.1](docs/releases/0.2.1.md)
 
 > [!NOTE]
 > Niron is an early prototype, not a stable language specification. See [the latest published release](https://github.com/LuwnFM/Niron/releases/latest) for the current downloadable version. Planned features are distinguished from implemented behavior.
@@ -54,7 +54,7 @@ fn main
 | --- | --- |
 | Compiler | Rust 1.93.0, Cranelift 0.128.3, native PE/EXE on Windows x64 and ELF on Linux x64; Zig-based cross-compilation to Windows from Linux |
 | Language | Functions, modules, Integer, Float64, Boolean, UTF-8 Text, owned Buffer and IntList, control flow and checked integer arithmetic |
-| CLI | check, check --json, build, run, launch, direct source path, format, format --check, help |
+| CLI | check, check --json, build, run, launch, direct source path, format, format --check, test, test --json, help |
 | Tests | Native execution, negative diagnostics, formatting, portable package and file association checks in CI |
 
 ## Windows x64 installation
@@ -217,7 +217,7 @@ fn main
 - if/else, while, return. Conditions require Boolean. Return analysis treats a loop as potentially skipped.
 - Short forms are `Int` for `Integer`, `Bool` for `Boolean`, `fn` for `function`, `var` for `variable`, `pub` for `public`, and `prnt` for `print`. Run `niron help Int` or `niron help pub` for the canonical names.
 
-check --json includes ok, path and diagnostics with code, message and range. Coordinates are one-based; columns count Unicode characters; end column is exclusive. Process exit codes: 0 success, 1 source or arithmetic error, 2 tool invocation or linking failure. File I/O, microphone access and language-level test scenarios are planned.
+check --json includes ok, path and diagnostics with code, message and range. Coordinates are one-based; columns count Unicode characters; end column is exclusive. Process exit codes: 0 success, 1 source or arithmetic error, 2 tool invocation or linking failure. Binary file I/O and named test scenarios are available; microphone access remains planned.
 
 ## External libraries
 
@@ -262,7 +262,7 @@ cargo test --locked
 
 ### Development progress: 0.2 foundation
 
-The frontend is separated into AST, lexer, parser and formatter modules. The typed HIR is independent of semantic checking and code generation; local slots retain source types. The backend uses one-byte Boolean values in Niron calls and locals, signed 64-bit Integer values, and native pointers for Text and Buffer. The external C ABI still uses signed 64-bit integers. File modules are available as a development preview. Dynamic ownership, generics and async remain planned. See [growth criteria](docs/design-growth.en.md).
+The frontend is separated into AST, lexer, parser and formatter modules. The typed HIR is independent of semantic checking and code generation; local slots retain source types. The backend uses one-byte Boolean values in Niron calls and locals, signed 64-bit Integer values, and native pointers for Text and Buffer. The external C ABI still uses signed 64-bit integers. File modules, scoped collection ownership and reference-counted Text are available as a development preview. General borrowing, generics and async remain planned. See [growth criteria](docs/design-growth.en.md).
 
 
 ### Multiple source files (development preview)
@@ -297,7 +297,7 @@ A `Buffer` parameter takes ownership. Write `move bytes` to transfer an existing
 
 ### Scalars, text, collections and tests
 
-`Float64` accepts decimal literals such as `1.25`, supports IEEE 754 arithmetic and comparisons, and has no implicit conversion from `Int`. Text is immutable UTF-8. Use `+` to concatenate it, `length` or `len` to count Unicode code points, and `text_bytes` to count encoded bytes.
+`Float64` accepts decimal literals such as `1.25`, supports IEEE 754 arithmetic and comparisons, and has no implicit conversion from `Int`. Use `to_float64(Integer)` for binary64 rounding to nearest, ties to even, and `to_integer(Float64)` (short form `to_int`) for truncation toward zero. NaN, infinity and out-of-range values fail with R009. Text is immutable UTF-8. Use `+` to concatenate it, `length` or `len` to count Unicode code points, and `text_bytes` to count encoded bytes.
 
 `int_list()` creates an owning `IntList`. Use `list_push`, `list_pop`, `list_get` and `list_set` on a named list. Indices start at zero. `length` also counts list elements or bytes in `Buffer`. Invalid indices and popping an empty list fail with R008.
 

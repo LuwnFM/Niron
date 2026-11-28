@@ -70,6 +70,7 @@ pub enum Expr {
     BufferPop(LocalId),
     BufferEmpty(LocalId),
     File(FileOperation, Box<Expression>, LocalId),
+    Convert(Box<Expression>),
     Negate(Box<Expression>),
     Binary(Operator, Box<Expression>, Box<Expression>),
 }
