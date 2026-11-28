@@ -563,10 +563,10 @@ impl Generator<'_, '_> {
         let pointer = self.module.target_config().pointer_type();
         for &(ty, offset) in self.records[id].leaves.iter().rev() {
             if ty == Type::Text {
-                let text = self
-                    .builder
-                    .ins()
-                    .load(pointer, MemFlags::new(), address, offset as i32);
+                let text =
+                    self.builder
+                        .ins()
+                        .load(pointer, MemFlags::new(), address, offset as i32);
                 self.call(self.runtime[routine as usize], &[text]);
             }
         }
@@ -588,10 +588,10 @@ impl Generator<'_, '_> {
             }
             Type::Text => {
                 let pointer = self.module.target_config().pointer_type();
-                let text = self
-                    .builder
-                    .ins()
-                    .load(pointer, MemFlags::new(), address, offset as i32);
+                let text =
+                    self.builder
+                        .ins()
+                        .load(pointer, MemFlags::new(), address, offset as i32);
                 self.call(self.runtime[Runtime::TextDrop as usize], &[text]);
             }
             _ => {}
