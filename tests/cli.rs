@@ -1935,7 +1935,7 @@ fn unique_record_ownership_rejects_aliases_and_partial_moves() {
             "E111",
         ),
         (
-            "var a = Owner(buffer(), buffer())\n    both(a.first, a.second)",
+            "var a = Owner(buffer(), buffer())\n    both(a.first, a.first)",
             "E119",
         ),
     ] {
@@ -1945,5 +1945,31 @@ fn unique_record_ownership_rejects_aliases_and_partial_moves() {
         let (output, json) = check(&source);
         assert_eq!(output.status.code(), Some(1), "{source}: {json}");
         assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn disjoint_record_fields_can_be_borrowed_together() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/field-borrows.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"11\n22\n33\n2\n");
+}
+
+#[test]
+fn overlapping_field_borrows_and_whole_record_moves_are_rejected() {
+    for body in [
+        "pair(a.inner.first, a.inner.first)",
+        "overlap(a.inner, a.inner.first)",
+        "overlap_reverse(a.inner.first, a.inner)",
+        "whole(a.inner.first, move a)",
+        "later(a.inner.first, len(a.inner.first))",
+    ] {
+        let source = format!(
+            "struct Inner\n    first Buffer\n    second Buffer\nstruct Outer\n    inner Inner\n    other Buffer\nfn pair(a borrow Buffer, b borrow Buffer)\n    print(0)\nfn overlap(a borrow Inner, b borrow Buffer)\n    print(0)\nfn overlap_reverse(a borrow Buffer, b borrow Inner)\n    print(0)\nfn whole(a borrow Buffer, b Outer)\n    print(0)\nfn later(a borrow Buffer, n Int)\n    print(n)\nfn main\n    var a = Outer(Inner(buffer(), buffer()), buffer())\n    {body}\n"
+        );
+        let (output, json) = check(&source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], "E119", "{source}: {json}");
     }
 }

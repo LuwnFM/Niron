@@ -1,0 +1,27 @@
+struct Inner
+    first Buffer
+    second Buffer
+
+struct Outer
+    inner Inner
+    other Buffer
+    values IntList
+
+fn pair(a borrow Buffer, b borrow Buffer, n Int)
+    buffer_push(a, n)
+    buffer_push(b, n + 11)
+
+fn separate(inner borrow Inner, other borrow Buffer)
+    buffer_push(inner.first, 33)
+    buffer_push(other, 44)
+
+fn main
+    var a = Outer(Inner(buffer(), buffer()), buffer(), int_list())
+    list_push(a.values, 1)
+    list_push(a.values, 2)
+    pair(a.inner.first, a.inner.second, 11 + len(a.other))
+    print(buffer_pop(a.inner.first))
+    print(buffer_pop(a.inner.second))
+    separate(a.inner, a.other)
+    print(buffer_pop(a.inner.first))
+    print(len(a.values))

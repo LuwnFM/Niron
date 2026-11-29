@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use crate::diagnostic::{Diagnostic, Span};
 use crate::hir::{
     Block, Expr, Expression, FileOperation, FileStatus, Function, FunctionBody, FunctionId,
-    LengthKind, ListOperation, LocalId, Program, Statement, TestCase,
+    LengthKind, ListOperation, LocalId, Place, Program, Statement, TestCase,
 };
-use crate::layout::{RecordLayout, RecordNames};
+use crate::layout::{RecordLayout, RecordNames, Storage};
 use crate::source::Imports;
 use crate::syntax::{self, Operator, Type};
 
@@ -26,7 +26,7 @@ struct Checker<'a> {
     // None means available. A span records a move on at least one reaching path.
     moved: Vec<Option<Span>>,
     borrowed_parameters: Vec<LocalId>,
-    active_borrows: Vec<(LocalId, Span)>,
+    active_borrows: Vec<(Place, Span)>,
     loop_entries: Vec<Vec<Option<Span>>>,
 }
 
@@ -554,10 +554,11 @@ impl<'a> Checker<'a> {
                             .related(local.declaration),
                     );
                 }
-                self.require_live(local, name, *span)?;
                 let (ty, offset) = self.record_path(local.ty, fields, *span)?;
+                let place = Place { local: local.id, offset: Some(offset), ty };
+                self.require_place(local, place, name, *span)?;
                 let checked = self.expect(value, ty)?;
-                self.require_live(local, name, *span)?;
+                self.require_place(local, place, name, *span)?;
                 Statement::StoreField(local.id, offset, checked)
             }
             Parsed::Call(call) => {
@@ -757,8 +758,9 @@ impl<'a> Checker<'a> {
                 if let Some(local) = self.local(namespace)
                     && matches!(local.ty, Type::Record(_))
                 {
-                    self.require_live(local, namespace, source.span)?;
                     let (ty, offset) = self.record_path(local.ty, fields, source.span)?;
+                    let place = Place { local: local.id, offset: Some(offset), ty };
+                    self.require_place(local, place, namespace, source.span)?;
                     if self.unique(ty) {
                         return Err(buffer_error(
                             source.span,
@@ -851,21 +853,84 @@ impl<'a> Checker<'a> {
         Ok(Expression { ty, kind })
     }
 
-    fn buffer_owner(&self, name: &str, span: Span) -> Result<Local, Diagnostic> {
-        let local = self.local(name).ok_or_else(|| unknown(span, name))?;
-        if local.ty != Type::Buffer {
-            return Err(buffer_error(span, "expected a local Buffer owner"));
+    fn place(
+        &self,
+        source: &syntax::Expression,
+    ) -> Result<Option<(Local, Place)>, Diagnostic> {
+        let (name, fields) = match &source.kind {
+            syntax::Expr::Name(name) | syntax::Expr::Borrow(name) => (name, None),
+            syntax::Expr::QualifiedValue(name, fields) => (name, Some(fields)),
+            _ => return Ok(None),
+        };
+        let Some(local) = self.local(name) else {
+            return Ok(None);
+        };
+        let (ty, offset) = if let Some(fields) = fields {
+            if !matches!(local.ty, Type::Record(_)) {
+                return Ok(None);
+            }
+            let (ty, offset) = self.record_path(local.ty, fields, source.span)?;
+            (ty, Some(offset))
+        } else {
+            (local.ty, None)
+        };
+        Ok(Some((
+            local,
+            Place {
+                local: local.id,
+                offset,
+                ty,
+            },
+        )))
+    }
+
+    fn collection_place(
+        &self,
+        source: &syntax::Expression,
+        ty: Type,
+    ) -> Result<(Local, Place), Diagnostic> {
+        let (local, place) = self
+            .place(source)?
+            .filter(|(_, place)| place.ty == ty)
+            .ok_or_else(|| buffer_error(source.span, "expected a collection owner or field"))?;
+        self.require_place(local, place, "collection owner", source.span)?;
+        Ok((local, place))
+    }
+
+    fn overlaps(&self, left: Place, right: Place) -> bool {
+        if left.local != right.local {
+            return false;
         }
-        self.require_live(local, name, span)?;
-        Ok(local)
+        let (Some(a), Some(b)) = (left.offset, right.offset) else {
+            return true;
+        };
+        let size = |ty| match ty {
+            Type::Record(id) => self.symbols.records[id].size,
+            _ => Storage::of(ty).expect("places have storage").size_and_alignment().0,
+        };
+        a < b + size(right.ty) && b < a + size(left.ty)
     }
 
     fn require_live(&self, local: Local, name: &str, span: Span) -> Result<(), Diagnostic> {
-        if let Some((_, borrowed)) = self.active_borrows.iter().find(|(id, _)| *id == local.id) {
+        self.require_place(local, Place { local: local.id, offset: None, ty: local.ty }, name, span)
+    }
+
+    fn require_place(
+        &self,
+        local: Local,
+        place: Place,
+        name: &str,
+        span: Span,
+    ) -> Result<(), Diagnostic> {
+        if let Some((_, borrowed)) = self
+            .active_borrows
+            .iter()
+            .find(|(other, _)| self.overlaps(place, *other))
+        {
             return Err(Diagnostic::new(
                 "E119",
                 span,
-                format!("'{name}' is already exclusively borrowed by an earlier argument"),
+                format!("'{name}' overlaps a place already exclusively borrowed by an earlier argument"),
             )
             .related(*borrowed));
         }
@@ -898,18 +963,15 @@ impl<'a> Checker<'a> {
             ));
         }
         let source = &values[0];
-        let syntax::Expr::Name(owner) = &source.kind else {
-            return Err(buffer_error(source.span, "expected a local buffer name"));
-        };
-        let local = self.buffer_owner(owner, source.span)?;
+        let (local, place) = self.collection_place(source, Type::Buffer)?;
         let (ty, kind) = match name {
             "buffer_push" => {
                 let byte = self.expect(&values[1], Type::Integer)?;
-                self.require_live(local, owner, source.span)?;
-                (Type::Void, Expr::BufferPush(local.id, Box::new(byte)))
+                self.require_place(local, place, "collection owner", source.span)?;
+                (Type::Void, Expr::BufferPush(place, Box::new(byte)))
             }
-            "buffer_pop" => (Type::Integer, Expr::BufferPop(local.id)),
-            "buffer_empty" => (Type::Boolean, Expr::BufferEmpty(local.id)),
+            "buffer_pop" => (Type::Integer, Expr::BufferPop(place)),
+            "buffer_empty" => (Type::Boolean, Expr::BufferEmpty(place)),
             _ => unreachable!("only buffer operations reach this method"),
         };
         Ok(Expression { ty, kind })
@@ -930,13 +992,10 @@ impl<'a> Checker<'a> {
             ));
         };
         let path = self.expect(path, Type::Text)?;
-        let syntax::Expr::Name(owner) = &buffer.kind else {
-            return Err(buffer_error(buffer.span, "expected a local Buffer owner"));
-        };
-        let local = self.buffer_owner(owner, buffer.span)?;
+        let (_, place) = self.collection_place(buffer, Type::Buffer)?;
         Ok(Expression {
             ty: Type::FileStatus,
-            kind: Expr::File(operation, Box::new(path), local.id),
+            kind: Expr::File(operation, Box::new(path), place),
         })
     }
 
@@ -954,30 +1013,15 @@ impl<'a> Checker<'a> {
             _ => unreachable!("only list operations reach this method"),
         };
         Self::arity(name, values, arity, span)?;
-        let syntax::Expr::Name(owner) = &values[0].kind else {
-            return Err(buffer_error(
-                values[0].span,
-                "expected a local IntList owner",
-            ));
-        };
-        let local = self
-            .local(owner)
-            .ok_or_else(|| unknown(values[0].span, owner))?;
-        if local.ty != Type::IntList {
-            return Err(buffer_error(
-                values[0].span,
-                "expected a local IntList owner",
-            ));
-        }
-        self.require_live(local, owner, values[0].span)?;
+        let (local, place) = self.collection_place(&values[0], Type::IntList)?;
         let arguments = values[1..]
             .iter()
             .map(|value| self.expect(value, Type::Integer))
             .collect::<Result<_, _>>()?;
-        self.require_live(local, owner, values[0].span)?;
+        self.require_place(local, place, "collection owner", values[0].span)?;
         Ok(Expression {
             ty,
-            kind: Expr::List(operation, local.id, arguments),
+            kind: Expr::List(operation, place, arguments),
         })
     }
 
@@ -1003,12 +1047,11 @@ impl<'a> Checker<'a> {
     fn length(&mut self, name: &str, value: &syntax::Expression) -> Result<Expression, Diagnostic> {
         let (kind, argument) = if name == "text_bytes" {
             (LengthKind::TextBytes, self.expect(value, Type::Text)?)
-        } else if let syntax::Expr::Name(owner) = &value.kind
-            && let Some(local) = self.local(owner)
-            && local.ty.unique()
+        } else if let Some((local, place)) = self.place(value)?
+            && place.ty.unique()
         {
-            self.require_live(local, owner, value.span)?;
-            let kind = if local.ty == Type::Buffer {
+            self.require_place(local, place, "collection owner", value.span)?;
+            let kind = if place.ty == Type::Buffer {
                 LengthKind::Buffer
             } else {
                 LengthKind::IntList
@@ -1016,8 +1059,8 @@ impl<'a> Checker<'a> {
             (
                 kind,
                 Expression {
-                    ty: local.ty,
-                    kind: Expr::Borrow(local.id),
+                    ty: place.ty,
+                    kind: Expr::Borrow(place),
                 },
             )
         } else {
@@ -1183,43 +1226,33 @@ impl<'a> Checker<'a> {
             .zip(&signature.parameters)
         {
             if parameter.borrowed {
-                let (owner, fields) = match &value.kind {
-                    syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => (owner, None),
-                    syntax::Expr::QualifiedValue(owner, fields) => (owner, Some(fields)),
-                    _ => {
-                        return Err(Diagnostic::new(
-                            "E119",
-                            value.span,
-                            "a borrowed parameter requires an existing collection owner",
-                        )
-                        .related(parameter.span)
-                        .help("Pass an owner or a collection field; do not move it."));
-                    }
-                };
-                let local = self
-                    .local(owner)
-                    .ok_or_else(|| unknown(value.span, owner))?;
-                let (actual, kind) = if let Some(fields) = fields {
-                    let (actual, offset) = self.record_path(local.ty, fields, value.span)?;
-                    (actual, Expr::BorrowField(local.id, offset))
-                } else {
-                    (local.ty, Expr::Borrow(local.id))
-                };
-                if actual != ty {
+                let (local, place) = self.place(value)?.ok_or_else(|| {
+                    Diagnostic::new(
+                        "E119",
+                        value.span,
+                        "a borrowed parameter requires an existing collection owner",
+                    )
+                    .related(parameter.span)
+                    .help("Pass an owner or a collection field; do not move it.")
+                })?;
+                if place.ty != ty {
                     return Err(Diagnostic::new(
                         "E103",
                         value.span,
                         format!(
                             "expected {}, found {}",
                             self.symbols.type_name(ty),
-                            self.symbols.type_name(actual)
+                            self.symbols.type_name(place.ty)
                         ),
                     )
                     .related(parameter.span));
                 }
-                self.require_live(local, owner, value.span)?;
-                self.active_borrows.push((local.id, value.span));
-                arguments.push(Expression { ty: actual, kind });
+                self.require_place(local, place, "collection owner", value.span)?;
+                self.active_borrows.push((place, value.span));
+                arguments.push(Expression {
+                    ty: place.ty,
+                    kind: Expr::Borrow(place),
+                });
             } else {
                 arguments.push(self.expect(value, ty)?);
             }

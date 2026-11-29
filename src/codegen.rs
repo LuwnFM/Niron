@@ -15,8 +15,8 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use target_lexicon::Triple;
 
 use crate::hir::{
-    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Program,
-    Statement,
+    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Place,
+    Program, Statement,
 };
 use crate::layout::{RecordLayout, Storage};
 use crate::syntax::{Operator, Type};
@@ -680,6 +680,22 @@ impl Generator<'_, '_> {
         }
     }
 
+    fn place(&mut self, place: Place) -> Value {
+        let address = self.builder.use_var(self.variables[place.local]);
+        if let Some(offset) = place.offset {
+            if matches!(place.ty, Type::Record(_)) {
+                self.builder.ins().iadd_imm(address, offset as i64)
+            } else {
+                let pointer = self.module.target_config().pointer_type();
+                self.builder
+                    .ins()
+                    .load(pointer, MemFlags::new(), address, offset as i32)
+            }
+        } else {
+            address
+        }
+    }
+
     fn value(&mut self, expression: &Expression) -> BackendResult<Value> {
         Ok(self
             .expression(expression)?
@@ -733,18 +749,7 @@ impl Generator<'_, '_> {
                     value
                 }
             }
-            Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
-            Expr::BorrowField(local, offset) => {
-                let address = self.builder.use_var(self.variables[*local]);
-                if matches!(expression.ty, Type::Record(_)) {
-                    self.builder.ins().iadd_imm(address, *offset as i64)
-                } else {
-                    let pointer = self.module.target_config().pointer_type();
-                    self.builder
-                        .ins()
-                        .load(pointer, MemFlags::new(), address, *offset as i32)
-                }
-            }
+            Expr::Borrow(place) => self.place(*place),
             Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),
             Expr::NewList => self.runtime_value(Runtime::ListNew, &[]),
             Expr::Move(id) => {
@@ -794,22 +799,22 @@ impl Generator<'_, '_> {
                 self.drop_temporary(value.ty, printed);
                 return Ok(None);
             }
-            Expr::BufferPush(local, value) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferPush(place, value) => {
+                let owner = self.place(*place);
                 let value = self.value(value)?;
                 return Ok(self.call(self.runtime[Runtime::BufferPush as usize], &[owner, value]));
             }
-            Expr::BufferPop(local) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferPop(place) => {
+                let owner = self.place(*place);
                 self.runtime_value(Runtime::BufferPop, &[owner])
             }
-            Expr::BufferEmpty(local) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferEmpty(place) => {
+                let owner = self.place(*place);
                 self.runtime_byte(Runtime::BufferEmpty, &[owner])
             }
-            Expr::File(operation, path, local) => {
+            Expr::File(operation, path, place) => {
                 let path = self.value(path)?;
-                let owner = self.builder.use_var(self.variables[*local]);
+                let owner = self.place(*place);
                 let routine = match operation {
                     FileOperation::Read => Runtime::FileRead,
                     FileOperation::Write => Runtime::FileWrite,
@@ -818,9 +823,9 @@ impl Generator<'_, '_> {
                 self.drop_temporary(Type::Text, path);
                 status
             }
-            Expr::List(operation, local, arguments) => {
+            Expr::List(operation, place, arguments) => {
                 let mut values = Vec::with_capacity(arguments.len() + 1);
-                values.push(self.builder.use_var(self.variables[*local]));
+                values.push(self.place(*place));
                 for argument in arguments {
                     values.push(self.value(argument)?);
                 }

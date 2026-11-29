@@ -26,7 +26,7 @@ impl Storage {
         }
     }
 
-    fn size_and_alignment(&self) -> (u64, u64) {
+    pub fn size_and_alignment(&self) -> (u64, u64) {
         match self {
             Self::Byte => (1, 1),
             Self::Integer64 | Self::Float64 | Self::Pointer => (8, 8),
