@@ -147,3 +147,5 @@ Inline nested scalar records and field paths are included in the development che
 Text fields now have reference-counted copy, transfer and cleanup semantics in the development branch, including nested records. See [record ownership](record-layout.en.md#text-fields).
 
 Record type lookup is module-scoped and nominal, including qualified public constructors, parameters, results and nested fields. Public signatures cannot expose private records.
+
+Unique records now support whole-record moves and call-scoped field borrows in development. Partial moves and direct built-in collection operations on field paths remain open.

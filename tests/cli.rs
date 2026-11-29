@@ -1925,7 +1925,7 @@ fn unique_record_moves_and_field_borrows() {
 fn unique_record_ownership_rejects_aliases_and_partial_moves() {
     for (body, code) in [
         ("var a = Owner(buffer(), buffer())\n    var b = a", "E111"),
-        ("var a = Owner(buffer(), buffer())\n    var b = move a\n    print(a.label)", "E116"),
+        ("var a = Owner(buffer(), buffer())\n    var b = move a\n    print(a.first)", "E116"),
         ("let a = Owner(buffer(), buffer())", "E111"),
         ("var a = Owner(buffer(), buffer())\n    var b = a.first", "E111"),
         ("var a = Owner(buffer(), buffer())\n    both(a.first, a.second)", "E119"),

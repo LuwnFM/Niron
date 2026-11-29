@@ -581,12 +581,10 @@ impl Generator<'_, '_> {
                 Type::IntList => Runtime::ListDrop,
                 _ => continue,
             };
-            let value = self.builder.ins().load(
-                pointer,
-                MemFlags::new(),
-                address,
-                offset as i32,
-            );
+            let value =
+                self.builder
+                    .ins()
+                    .load(pointer, MemFlags::new(), address, offset as i32);
             self.call(self.runtime[routine as usize], &[value]);
         }
     }
