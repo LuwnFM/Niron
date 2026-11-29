@@ -1,0 +1,36 @@
+struct Items
+    values IntList
+    bytes Buffer
+    label Text
+
+struct Container
+    items Items
+
+fn push(values borrow IntList, n Int)
+    list_push(values, n)
+
+fn count(values borrow IntList) returns Int
+    return len(values)
+
+fn push_byte(bytes borrow Buffer, n Int)
+    buffer_push(bytes, n)
+
+fn pop_byte(bytes borrow Buffer) returns Int
+    return buffer_pop(bytes)
+
+fn relocate(value Container) returns Container
+    return move value
+
+fn main
+    var a = Container(Items(int_list(), buffer(), "label" + "!"))
+    push(a.items.values, 42)
+    push_byte(a.items.bytes, 65)
+    var b = relocate(move a)
+    print(count(b.items.values))
+    print(pop_byte(b.items.bytes))
+    print(b.items.label)
+    b.items.values = int_list()
+    print(count(b.items.values))
+    a = Container(Items(int_list(), buffer(), "restored"))
+    push(a.items.values, 7)
+    print(count(a.items.values))

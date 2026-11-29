@@ -1590,7 +1590,7 @@ fn scalar_record_layout_preview_checks_padding_aliases_and_modules() {
 fn rejects_invalid_record_layouts_and_constructor_types() {
     for (source, code) in [
         (
-            "struct Sample\n    name Buffer\nfn main\n    print(0)\n",
+            "struct Sample\n    name FileStatus\nfn main\n    print(0)\n",
             "E121",
         ),
         (
@@ -1811,11 +1811,11 @@ fn record_text_ownership_survives_nested_copy_replacement_and_calls() {
 }
 
 #[test]
-fn records_reject_unique_fields_and_foreign_record_results() {
+fn records_reject_copying_unique_fields_and_foreign_record_results() {
     for (source, code) in [
         (
-            "struct A\n    items IntList\nfn main\n    print(0)\n",
-            "E121",
+            "struct A\n    items IntList\nfn main\n    var a = A(int_list())\n    let b = a.items\n",
+            "E111",
         ),
         (
             "struct A\n    text Text\nextern fn external returns A\nfn main\n    print(0)\n",
@@ -1910,5 +1910,31 @@ fn public_record_types_are_nominal_and_module_scoped() {
         assert_eq!(output.status.code(), Some(1), "{body}: {output:?}");
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(report["diagnostics"][0]["code"], code, "{body}: {report}");
+    }
+}
+
+#[test]
+fn unique_record_moves_and_field_borrows() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/owned-records.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"1\n65\nlabel!\n0\n1\n");
+}
+
+#[test]
+fn unique_record_ownership_rejects_aliases_and_partial_moves() {
+    for (body, code) in [
+        ("var a = Owner(buffer(), buffer())\n    var b = a", "E111"),
+        ("var a = Owner(buffer(), buffer())\n    var b = move a\n    print(a.label)", "E116"),
+        ("let a = Owner(buffer(), buffer())", "E111"),
+        ("var a = Owner(buffer(), buffer())\n    var b = a.first", "E111"),
+        ("var a = Owner(buffer(), buffer())\n    both(a.first, a.second)", "E119"),
+    ] {
+        let source = format!(
+            "struct Owner\n    first Buffer\n    second Buffer\nfn both(a borrow Buffer, b borrow Buffer)\n    print(0)\nfn main\n    {body}\n"
+        );
+        let (output, json) = check(&source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
     }
 }

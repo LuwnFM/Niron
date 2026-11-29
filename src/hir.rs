@@ -85,6 +85,7 @@ pub enum Expr {
     List(ListOperation, LocalId, Vec<Expression>),
     Length(LengthKind, Box<Expression>),
     Borrow(LocalId),
+    BorrowField(LocalId, u64),
     Assert(Box<Expression>),
     Call(FunctionId, Vec<Expression>),
     Print(Box<Expression>),

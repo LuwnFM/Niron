@@ -309,6 +309,13 @@ pub fn check(
 }
 
 impl<'a> Checker<'a> {
+    fn unique(&self, ty: Type) -> bool {
+        match ty {
+            Type::Record(id) => self.symbols.records[id].unique(),
+            _ => ty.unique(),
+        }
+    }
+
     fn function(
         mut self,
         function: &'a syntax::Function,
@@ -325,11 +332,11 @@ impl<'a> Checker<'a> {
                         "external functions cannot borrow Niron resources",
                     ));
                 }
-                if !ty.unique() {
+                if !self.unique(ty) {
                     return Err(Diagnostic::new(
                         "E119",
                         parameter.span,
-                        "only Buffer and IntList parameters can be borrowed",
+                        "only unique collections and records containing them can be borrowed",
                     ));
                 }
                 self.borrowed_parameters.push(id);
@@ -505,7 +512,7 @@ impl<'a> Checker<'a> {
                 value,
             } => {
                 let checked = self.value(value)?;
-                if checked.ty.unique() && !mutable {
+                if self.unique(checked.ty) && !mutable {
                     return Err(buffer_error(
                         *span,
                         "use 'var' to declare a collection owner",
@@ -547,13 +554,15 @@ impl<'a> Checker<'a> {
                             .related(local.declaration),
                     );
                 }
+                self.require_live(local, name, *span)?;
                 let (ty, offset) = self.record_path(local.ty, fields, *span)?;
                 let checked = self.expect(value, ty)?;
+                self.require_live(local, name, *span)?;
                 Statement::StoreField(local.id, offset, checked)
             }
             Parsed::Call(call) => {
                 let checked = self.expression(call)?;
-                if checked.ty.unique() {
+                if self.unique(checked.ty) {
                     return Err(buffer_error(
                         call.span,
                         "a returned collection needs an owner",
@@ -707,7 +716,7 @@ impl<'a> Checker<'a> {
             Parsed::Text(value) => (Type::Text, Expr::Text(value.clone())),
             Parsed::Name(name) => {
                 let local = self.local(name).ok_or_else(|| unknown(source.span, name))?;
-                if local.ty.unique() {
+                if self.unique(local.ty) {
                     self.require_live(local, name, source.span)?;
                     return Err(buffer_error(
                         source.span,
@@ -718,10 +727,10 @@ impl<'a> Checker<'a> {
             }
             Parsed::Move(name) => {
                 let local = self.local(name).ok_or_else(|| unknown(source.span, name))?;
-                if !local.ty.unique() {
+                if !self.unique(local.ty) {
                     return Err(buffer_error(
                         source.span,
-                        "'move' requires a Buffer or IntList owner",
+                        "'move' requires a unique collection or record owner",
                     ));
                 }
                 self.require_live(local, name, source.span)?;
@@ -748,7 +757,14 @@ impl<'a> Checker<'a> {
                 if let Some(local) = self.local(namespace)
                     && matches!(local.ty, Type::Record(_))
                 {
+                    self.require_live(local, namespace, source.span)?;
                     let (ty, offset) = self.record_path(local.ty, fields, source.span)?;
+                    if self.unique(ty) {
+                        return Err(buffer_error(
+                            source.span,
+                            "unique fields cannot be copied or moved separately; move the whole record",
+                        ));
+                    }
                     return Ok(Expression {
                         ty,
                         kind: Expr::RecordField(local.id, offset),
@@ -815,7 +831,7 @@ impl<'a> Checker<'a> {
                     _ => false,
                 };
                 if !valid {
-                    if lhs.ty.unique() {
+                    if self.unique(lhs.ty) {
                         return Err(buffer_error(
                             left.span,
                             "unique collections do not support operators",
@@ -1085,7 +1101,7 @@ impl<'a> Checker<'a> {
                 ));
             }
             let value = self.value(&values[0])?;
-            if value.ty.unique() {
+            if self.unique(value.ty) {
                 return Err(buffer_error(
                     values[0].span,
                     "a collection owner cannot be printed",
@@ -1167,8 +1183,9 @@ impl<'a> Checker<'a> {
             .zip(&signature.parameters)
         {
             if parameter.borrowed {
-                let owner = match &value.kind {
-                    syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => owner,
+                let (owner, fields) = match &value.kind {
+                    syntax::Expr::Borrow(owner) | syntax::Expr::Name(owner) => (owner, None),
+                    syntax::Expr::QualifiedValue(owner, fields) => (owner, Some(fields)),
                     _ => {
                         return Err(Diagnostic::new(
                             "E119",
@@ -1176,30 +1193,33 @@ impl<'a> Checker<'a> {
                             "a borrowed parameter requires an existing collection owner",
                         )
                         .related(parameter.span)
-                        .help("Pass the collection name or 'borrow name'; do not move it."));
+                        .help("Pass an owner or a collection field; do not move it."));
                     }
                 };
                 let local = self
                     .local(owner)
                     .ok_or_else(|| unknown(value.span, owner))?;
-                if local.ty != ty {
+                let (actual, kind) = if let Some(fields) = fields {
+                    let (actual, offset) = self.record_path(local.ty, fields, value.span)?;
+                    (actual, Expr::BorrowField(local.id, offset))
+                } else {
+                    (local.ty, Expr::Borrow(local.id))
+                };
+                if actual != ty {
                     return Err(Diagnostic::new(
                         "E103",
                         value.span,
                         format!(
                             "expected {}, found {}",
                             self.symbols.type_name(ty),
-                            local.ty.name()
+                            self.symbols.type_name(actual)
                         ),
                     )
                     .related(parameter.span));
                 }
                 self.require_live(local, owner, value.span)?;
                 self.active_borrows.push((local.id, value.span));
-                arguments.push(Expression {
-                    ty: local.ty,
-                    kind: Expr::Borrow(local.id),
-                });
+                arguments.push(Expression { ty: actual, kind });
             } else {
                 arguments.push(self.expect(value, ty)?);
             }

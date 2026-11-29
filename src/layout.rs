@@ -46,6 +46,12 @@ pub struct RecordLayout {
     pub leaves: Vec<(Type, u64)>,
 }
 
+impl RecordLayout {
+    pub fn unique(&self) -> bool {
+        self.leaves.iter().any(|(ty, _)| ty.unique())
+    }
+}
+
 #[derive(Serialize)]
 pub struct FieldLayout {
     pub name: String,
@@ -286,7 +292,12 @@ pub fn check(catalog: &RecordNames<'_>) -> Result<Vec<RecordLayout>, Diagnostic>
                 TypeRef::Builtin(ty)
                     if matches!(
                         ty,
-                        Type::Integer | Type::Boolean | Type::Float64 | Type::Text
+                        Type::Integer
+                            | Type::Boolean
+                            | Type::Float64
+                            | Type::Text
+                            | Type::Buffer
+                            | Type::IntList
                     ) =>
                 {
                     *ty
@@ -307,7 +318,7 @@ pub fn check(catalog: &RecordNames<'_>) -> Result<Vec<RecordLayout>, Diagnostic>
                     return Err(Diagnostic::new(
                         "E121",
                         field.span,
-                        "record fields must be Integer, Boolean, Float64, Text or another record",
+                        "unsupported record field type",
                     ));
                 }
             };

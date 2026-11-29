@@ -572,6 +572,40 @@ impl Generator<'_, '_> {
         }
     }
 
+    fn drop_record(&mut self, id: usize, address: Value) {
+        let pointer = self.module.target_config().pointer_type();
+        for &(ty, offset) in self.records[id].leaves.iter().rev() {
+            let routine = match ty {
+                Type::Text => Runtime::TextDrop,
+                Type::Buffer => Runtime::BufferDrop,
+                Type::IntList => Runtime::ListDrop,
+                _ => continue,
+            };
+            let value = self.builder.ins().load(
+                pointer,
+                MemFlags::new(),
+                address,
+                offset as i32,
+            );
+            self.call(self.runtime[routine as usize], &[value]);
+        }
+    }
+
+    fn move_record(&mut self, id: usize, source: Value) -> Value {
+        let pointer = self.module.target_config().pointer_type();
+        let destination = record_slot(&mut self.builder, pointer, &self.records[id]);
+        self.copy_record(id, source, destination);
+        let empty = self.builder.ins().iconst(pointer, 0);
+        for &(ty, offset) in &self.records[id].leaves {
+            if ty.needs_drop() {
+                self.builder
+                    .ins()
+                    .store(MemFlags::new(), empty, source, offset as i32);
+            }
+        }
+        destination
+    }
+
     fn clone_record(&mut self, id: usize, source: Value) -> Value {
         let pointer = self.module.target_config().pointer_type();
         let destination = record_slot(&mut self.builder, pointer, &self.records[id]);
@@ -584,15 +618,21 @@ impl Generator<'_, '_> {
         match ty {
             Type::Record(id) => {
                 let field = self.builder.ins().iadd_imm(address, offset as i64);
-                self.record_texts(id, field, Runtime::TextDrop);
+                self.drop_record(id, field);
             }
-            Type::Text => {
+            Type::Text | Type::Buffer | Type::IntList => {
                 let pointer = self.module.target_config().pointer_type();
-                let text =
+                let value =
                     self.builder
                         .ins()
                         .load(pointer, MemFlags::new(), address, offset as i32);
-                self.call(self.runtime[Runtime::TextDrop as usize], &[text]);
+                let routine = match ty {
+                    Type::Text => Runtime::TextDrop,
+                    Type::Buffer => Runtime::BufferDrop,
+                    Type::IntList => Runtime::ListDrop,
+                    _ => unreachable!(),
+                };
+                self.call(self.runtime[routine as usize], &[value]);
             }
             _ => {}
         }
@@ -619,7 +659,7 @@ impl Generator<'_, '_> {
     fn drop_owner(&mut self, local: usize, ty: Type) {
         let value = self.builder.use_var(self.variables[local]);
         if let Type::Record(id) = ty {
-            self.record_texts(id, value, Runtime::TextDrop);
+            self.drop_record(id, value);
             return;
         }
         // The drop routines accept the null value left behind by a move.
@@ -637,7 +677,7 @@ impl Generator<'_, '_> {
             Type::Text => {
                 self.call(self.runtime[Runtime::TextDrop as usize], &[value]);
             }
-            Type::Record(id) => self.record_texts(id, value, Runtime::TextDrop),
+            Type::Record(id) => self.drop_record(id, value),
             _ => {}
         }
     }
@@ -696,11 +736,25 @@ impl Generator<'_, '_> {
                 }
             }
             Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
+            Expr::BorrowField(local, offset) => {
+                let address = self.builder.use_var(self.variables[*local]);
+                if matches!(expression.ty, Type::Record(_)) {
+                    self.builder.ins().iadd_imm(address, *offset as i64)
+                } else {
+                    let pointer = self.module.target_config().pointer_type();
+                    self.builder
+                        .ins()
+                        .load(pointer, MemFlags::new(), address, *offset as i32)
+                }
+            }
             Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),
             Expr::NewList => self.runtime_value(Runtime::ListNew, &[]),
             Expr::Move(id) => {
                 let slot = self.variables[*id];
                 let value = self.builder.use_var(slot);
+                if let Type::Record(record) = expression.ty {
+                    return Ok(Some(self.move_record(record, value)));
+                }
                 let pointer = self.module.target_config().pointer_type();
                 // A moved slot holds no allocation, even on a path merged later.
                 let empty = self.builder.ins().iconst(pointer, 0);
