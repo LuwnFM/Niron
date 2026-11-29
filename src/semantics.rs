@@ -141,13 +141,11 @@ pub fn check(
     let layouts = crate::layout::check(&record_names)?;
     for record in records {
         if builtin(&record.name)
-            || functions
-                .iter()
-                .any(|function| {
-                    function.name == record.name
-                        && record_names.scope(function.span.file)
-                            == record_names.scope(record.span.file)
-                })
+            || functions.iter().any(|function| {
+                function.name == record.name
+                    && record_names.scope(function.span.file)
+                        == record_names.scope(record.span.file)
+            })
         {
             return Err(Diagnostic::new(
                 "E100",
@@ -775,7 +773,9 @@ impl<'a> Checker<'a> {
             }
             Parsed::QualifiedCall(alias, name, values) => {
                 if let Some(id) =
-                    self.symbols.record_names.member(self.file, alias, name, source.span)?
+                    self.symbols
+                        .record_names
+                        .member(self.file, alias, name, source.span)?
                 {
                     return self.construct_record(id, values, source.span);
                 }

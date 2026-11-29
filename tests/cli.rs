@@ -1875,18 +1875,38 @@ fn public_record_types_are_nominal_and_module_scoped() {
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["records"][0]["fields"][0]["record_id"], 2);
     assert_eq!(report["records"][0]["fields"][1]["record_id"], 3);
-    assert_ne!(report["records"][2]["module"], report["records"][3]["module"]);
+    assert_ne!(
+        report["records"][2]["module"],
+        report["records"][3]["module"]
+    );
 
     for (body, code) in [
         ("fn main\n    let a = Value(1)\n", "E102"),
         ("fn main\n    let a = left.Private(1)\n", "E115"),
-        ("fn consume(a left.Private)\n    print(0)\nfn main\n    print(0)\n", "E115"),
-        ("fn main\n    var a = left.Value(1)\n    a = right.Value(\"x\")\n", "E103"),
-        ("struct Hidden\n    x Int\npub struct Exposed\n    value Hidden\nfn main\n    print(0)\n", "E115"),
-        ("struct Hidden\n    x Int\npub fn expose returns Hidden\n    return Hidden(1)\nfn main\n    print(0)\n", "E115"),
+        (
+            "fn consume(a left.Private)\n    print(0)\nfn main\n    print(0)\n",
+            "E115",
+        ),
+        (
+            "fn main\n    var a = left.Value(1)\n    a = right.Value(\"x\")\n",
+            "E103",
+        ),
+        (
+            "struct Hidden\n    x Int\npub struct Exposed\n    value Hidden\nfn main\n    print(0)\n",
+            "E115",
+        ),
+        (
+            "struct Hidden\n    x Int\npub fn expose returns Hidden\n    return Hidden(1)\nfn main\n    print(0)\n",
+            "E115",
+        ),
     ] {
         std::fs::write(&source, format!("{imports}{body}")).unwrap();
-        let output = compiler().arg("check").arg(&source).arg("--json").output().unwrap();
+        let output = compiler()
+            .arg("check")
+            .arg(&source)
+            .arg("--json")
+            .output()
+            .unwrap();
         assert_eq!(output.status.code(), Some(1), "{body}: {output:?}");
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(report["diagnostics"][0]["code"], code, "{body}: {report}");
