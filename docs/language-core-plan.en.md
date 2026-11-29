@@ -135,3 +135,17 @@ See [implementation identity](implementation-identity.en.md) for the comparison 
 Call-scoped exclusive borrowing is inferred from the parameter mode for an existing named Buffer or IntList; explicit `borrow name` remains valid. Transfers still require `move`. Integer `for index from start to end`, `break` and `continue` use structured control flow and scope cleanup. See [current rules and core-first acceptance gates](core-0.2.3.en.md).
 
 The checkpoint also adds contextual alias normalization and optional Cranelift optimization levels for explicit builds. See the [tooling rules](core-0.2.3.en.md#formatter-and-optimization-modes).
+
+## ABI and aggregate-type preparation
+
+[Additional implementation references](references-extra.en.md) motivate a versioned foreign interface inventory, explicit layouts and ownership contracts, and differential tests. See [development ABI contract](abi.en.md); record layout, aggregate semantics and safe richer FFI remain next milestones.
+
+The development checkpoint implements scalar record declarations and checked layout metadata shared with native lowering. [Record layout preview](record-layout.en.md). Scalar record values are now supported experimentally; unique collection fields remain open.
+
+Inline nested scalar records and field paths are included in the development checkpoint; cyclic layouts are rejected. Unique collection fields remain open.
+
+Text fields now have reference-counted copy, transfer and cleanup semantics in the development branch, including nested records. See [record ownership](record-layout.en.md#text-fields).
+
+Record type lookup is module-scoped and nominal, including qualified public constructors, parameters, results and nested fields. Public signatures cannot expose private records.
+
+Unique records now support whole-record moves and call-scoped field borrows in development. Borrow checking distinguishes disjoint field ranges and rejects overlapping parent/child borrows. Built-in collection operations support field paths. Partial moves remain open.

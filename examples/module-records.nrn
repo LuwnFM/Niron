@@ -1,0 +1,14 @@
+import "record-left.nrn" as left
+import "record-right.nrn" as right
+
+struct Pair
+    a left.Value
+    b right.Value
+
+fn count(value left.Value) returns Int
+    return value.count
+
+fn main
+    let pair = Pair(left.create(), right.Value("hello"))
+    print(count(pair.a))
+    print(pair.b.text)

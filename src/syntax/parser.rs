@@ -2,7 +2,10 @@ use crate::diagnostic::{Diagnostic, Span};
 
 use super::alias::Alias;
 use super::lexer::{Kind, Line, Token, at, lex};
-use super::{Expr, Expression, Function, Import, Operator, Parameter, Statement, Type, Unit};
+use super::{
+    Expr, Expression, Field, Function, Import, Operator, Parameter, Record, Statement, Type,
+    TypeRef, Unit,
+};
 
 pub(super) fn reserved(word: &str) -> bool {
     matches!(
@@ -18,6 +21,7 @@ pub(super) fn reserved(word: &str) -> bool {
             | "for"
             | "break"
             | "continue"
+            | "struct"
             | "return"
             | "returns"
             | "true"
@@ -107,6 +111,25 @@ impl<'a> Tokens<'a> {
         ))
     }
 
+    fn type_ref(&mut self) -> Result<TypeRef, Diagnostic> {
+        let qualified = self
+            .line
+            .tokens
+            .get(self.next + 1)
+            .is_some_and(|token| token.kind == Kind::Dot);
+        if !qualified
+            && matches!(self.peek(), Some(Kind::Word(name)) if Type::from_name(name).is_some())
+        {
+            return Ok(TypeRef::Builtin(self.ty()?));
+        }
+        let (name, span) = self.identifier()?;
+        if let Some(member) = self.member()? {
+            Ok(TypeRef::Qualified(name, member, self.cover(span)))
+        } else {
+            Ok(TypeRef::Named(name, span))
+        }
+    }
+
     fn finish(&self) -> Result<(), Diagnostic> {
         if self.peek().is_none() {
             Ok(())
@@ -135,6 +158,14 @@ impl<'a> Tokens<'a> {
         } else {
             Ok(None)
         }
+    }
+
+    fn field_path(&mut self, first: String) -> Result<Vec<String>, Diagnostic> {
+        let mut fields = vec![first];
+        while let Some(field) = self.member()? {
+            fields.push(field);
+        }
+        Ok(fields)
     }
 
     fn call(&mut self, name: String, member: Option<String>) -> Result<Expr, Diagnostic> {
@@ -169,14 +200,21 @@ impl<'a> Tokens<'a> {
                 Expr::Move(self.identifier()?.0)
             }
             Kind::Word(word) if word == "borrow" && matches!(self.peek(), Some(Kind::Word(_))) => {
-                Expr::Borrow(self.identifier()?.0)
+                let (name, _) = self.identifier()?;
+                let fields = self
+                    .member()?
+                    .map(|first| self.field_path(first))
+                    .transpose()?
+                    .unwrap_or_default();
+                Expr::Borrow(name, fields)
             }
             Kind::Word(name) if !reserved(&name) => {
                 let member = self.member()?;
                 if self.accept(&Kind::Open) {
                     self.call(name, member)?
                 } else if let Some(member) = member {
-                    Expr::QualifiedValue(name, member)
+                    let fields = self.field_path(member)?;
+                    Expr::QualifiedValue(name, fields)
                 } else {
                     Expr::Name(name)
                 }
@@ -335,15 +373,28 @@ impl Parser<'_> {
                     }
                 } else {
                     let member = tokens.member()?;
-                    tokens.required(
-                        Kind::Open,
-                        "expected '(' for a function call or '=' for assignment",
-                    )?;
-                    let kind = tokens.call(name, member)?;
-                    Statement::Call(Expression {
-                        span: tokens.cover(span),
-                        kind,
-                    })
+                    if let Some(first) = &member
+                        && tokens.peek() != Some(&Kind::Open)
+                    {
+                        let fields = tokens.field_path(first.clone())?;
+                        tokens.required(Kind::Assign, "expected '=' after the field path")?;
+                        Statement::AssignField {
+                            name,
+                            fields,
+                            span,
+                            value: tokens.expression(1)?,
+                        }
+                    } else {
+                        tokens.required(
+                            Kind::Open,
+                            "expected '(' for a function call or '=' for assignment",
+                        )?;
+                        let kind = tokens.call(name, member)?;
+                        Statement::Call(Expression {
+                            span: tokens.cover(span),
+                            kind,
+                        })
+                    }
                 }
             }
         };
@@ -381,6 +432,38 @@ impl Parser<'_> {
         })
     }
 
+    fn record(&mut self) -> Result<Record, Diagnostic> {
+        let line = self.take_line();
+        check_indent(line, 0)?;
+        let mut tokens = Tokens::new(line);
+        let public = tokens.word("public") || tokens.word("pub");
+        tokens.word("struct");
+        let (name, span) = tokens.identifier()?;
+        tokens.finish()?;
+        let Some(first) = self.lines.get(self.next) else {
+            return Err(Diagnostic::new("E001", span, "expected record fields"));
+        };
+        check_indent(first, 4)?;
+        let mut fields = Vec::new();
+        while let Some(line) = self.lines.get(self.next) {
+            if line.indent == 0 {
+                break;
+            }
+            check_indent(line, 4)?;
+            let mut tokens = Tokens::new(self.take_line());
+            let (name, span) = tokens.identifier()?;
+            let ty = tokens.type_ref()?;
+            tokens.finish()?;
+            fields.push(Field { name, span, ty });
+        }
+        Ok(Record {
+            public,
+            name,
+            span,
+            fields,
+        })
+    }
+
     fn function(&mut self) -> Result<Function, Diagnostic> {
         let line = self.take_line();
         check_indent(line, 0)?;
@@ -400,7 +483,7 @@ impl Parser<'_> {
             loop {
                 let (name, span) = tokens.identifier()?;
                 let borrowed = tokens.word("borrow");
-                let ty = tokens.ty()?;
+                let ty = tokens.type_ref()?;
                 parameters.push(Parameter {
                     name,
                     span,
@@ -414,9 +497,9 @@ impl Parser<'_> {
             }
         }
         let result = if tokens.word("returns") {
-            tokens.ty()?
+            tokens.type_ref()?
         } else {
-            Type::Void
+            TypeRef::Builtin(Type::Void)
         };
         tokens.finish()?;
         let body = if external {
@@ -455,14 +538,25 @@ pub(super) fn parse_lines(lines: &[Line]) -> Result<Unit, Diagnostic> {
     let mut parser = Parser { lines, next: 0 };
     let mut imports = Vec::new();
     let mut functions = Vec::new();
+    let mut records = Vec::new();
     while let Some(line) = parser.lines.get(parser.next) {
-        if Tokens::new(line).word("import") {
+        let mut header = Tokens::new(line);
+        if header.word("import") {
             imports.push(parser.import()?);
         } else {
-            functions.push(parser.function()?);
+            let _ = header.word("public") || header.word("pub");
+            if header.word("struct") {
+                records.push(parser.record()?);
+            } else {
+                functions.push(parser.function()?);
+            }
         }
     }
-    Ok(Unit { imports, functions })
+    Ok(Unit {
+        imports,
+        functions,
+        records,
+    })
 }
 
 pub fn parse(file: usize, source: &str) -> Result<Unit, Diagnostic> {

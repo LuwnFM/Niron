@@ -1199,15 +1199,24 @@ fn float_c_abi_mixes_register_and_stack_arguments() {
     });
     let output = compiler()
         .arg("build")
-        .arg(source)
+        .arg(&source)
         .arg("--library")
-        .arg(object)
+        .arg(&object)
         .arg("-o")
         .arg(&executable)
         .output()
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     let output = Command::new(executable).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"8.25\n");
+    let output = compiler()
+        .arg("run")
+        .arg(&source)
+        .arg("--library")
+        .arg(&object)
+        .output()
+        .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_eq!(output.stdout, b"8.25\n");
 }
@@ -1474,4 +1483,503 @@ fn cranelift_optimization_modes_preserve_observable_behavior() {
         assert!(output.status.success(), "{output:?}");
         assert_eq!(output.stdout, b"8\n4\n");
     }
+}
+
+#[test]
+fn abi_report_checks_interface_only_sources_and_normalizes_types() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("interface.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "extern fn zeta(value Float64) returns Integer\n",
+            "extern function alpha(value Int)\n",
+        ),
+    )
+    .unwrap();
+    for (target, convention) in [("windows-x64", "win64"), ("linux-x64", "system-v-amd64")] {
+        let output = compiler()
+            .args(["abi", "--target", target])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            report,
+            serde_json::json!({
+                "ok": true,
+                "schema_version": 1,
+                "target": target,
+                "calling_convention": convention,
+                "records": [],
+                "imports": [
+                    {"symbol": "alpha", "parameters": [{"niron": "Integer", "c": "int64_t"}],
+                     "result": {"niron": "no value", "c": "void"}},
+                    {"symbol": "zeta", "parameters": [{"niron": "Float64", "c": "double"}],
+                     "result": {"niron": "Integer", "c": "int64_t"}}
+                ],
+            })
+        );
+    }
+
+    for declaration in [
+        "extern fn invalid(value Text)\n",
+        "extern fn niron_entry\n",
+        "extern fn niron_print_integer(value Int)\n",
+    ] {
+        std::fs::write(&source, declaration).unwrap();
+        let output = compiler().arg("abi").arg(&source).output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["diagnostics"][0]["code"], "E110");
+    }
+}
+
+#[test]
+fn scalar_record_layout_preview_checks_padding_aliases_and_modules() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("layout.nrn");
+    let module = directory.path().join("other.nrn");
+    std::fs::write(&module, "struct Flag\n    active Bool\n").unwrap();
+    std::fs::write(
+        &source,
+        concat!(
+            "import \"other.nrn\" as other\n",
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "    done Boolean\n",
+        ),
+    )
+    .unwrap();
+    for target in ["windows-x64", "linux-x64"] {
+        let output = compiler()
+            .args(["abi", "--target", target])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["records"][0]["name"], "Flag");
+        assert_eq!(report["records"][0]["size"], 1);
+        assert_eq!(
+            report["records"][1],
+            serde_json::json!({
+                "id": 1, "module": 0, "name": "Sample", "size": 32, "alignment": 8,
+                "fields": [
+                    {"name":"active", "ty":"Boolean", "offset":0, "size":1, "alignment":1},
+                    {"name":"count", "ty":"Integer", "offset":8, "size":8, "alignment":8},
+                    {"name":"ratio", "ty":"Float64", "offset":16, "size":8, "alignment":8},
+                    {"name":"done", "ty":"Boolean", "offset":24, "size":1, "alignment":1}
+                ]
+            })
+        );
+    }
+    let output = compiler()
+        .args(["format", "--style", "full"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("    count Integer\n"));
+}
+
+#[test]
+fn rejects_invalid_record_layouts_and_constructor_types() {
+    for (source, code) in [
+        (
+            "struct Sample\n    name FileStatus\nfn main\n    print(0)\n",
+            "E121",
+        ),
+        (
+            "struct Sample\n    x Int\n    x Bool\nfn main\n    print(0)\n",
+            "E100",
+        ),
+        ("struct Int\n    x Int\nfn main\n    print(0)\n", "E100"),
+        (
+            "struct Sample\n    x Int\nstruct Sample\n    y Int\nfn main\n    print(0)\n",
+            "E100",
+        ),
+        (
+            "struct Sample\n    x Int\nfn main\n    let x = Sample(false)\n",
+            "E103",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn scalar_record_values_copy_and_return_across_calls() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("records.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "fn make(n Int) returns Sample\n",
+            "    return Sample(true, n, 2.5)\n",
+            "fn adjust(s Sample) returns Sample\n",
+            "    return Sample(s.active, s.count + 1, s.ratio)\n",
+            "fn main\n",
+            "    var first = make(40)\n",
+            "    let second = first\n",
+            "    first = adjust(first)\n",
+            "    for i from 0 to 3\n",
+            "        first = adjust(first)\n",
+            "    print(second.count)\n",
+            "    print(first.count)\n",
+            "    print(first.ratio)\n",
+            "    print(first.active)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n44\n2.5\ntrue\n");
+}
+
+#[test]
+fn scalar_records_reject_type_errors_and_foreign_aggregate_arguments() {
+    for (source, code) in [
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.nope)\n",
+            "E102",
+        ),
+        ("struct A\n    x Int\nfn main\n    print(A(1))\n", "E103"),
+        (
+            "struct A\n    x Int\nextern fn external(a A)\nfn main\n    print(0)\n",
+            "E110",
+        ),
+        ("struct A\n    x Int\nfn main\n    let a = A()\n", "E104"),
+        (
+            "struct A\n    x Int\nstruct B\n    x Int\nfn main\n    var a = A(1)\n    a = B(2)\n",
+            "E103",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn record_field_mutation_preserves_value_copies() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("fields.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Sample\n",
+            "    active Bool\n",
+            "    count Int\n",
+            "    ratio Float64\n",
+            "fn update(s Sample) returns Sample\n",
+            "    var copy = s\n",
+            "    copy.count = copy.count + 1\n",
+            "    copy.active = false\n",
+            "    copy.ratio = copy.ratio + 0.5\n",
+            "    return copy\n",
+            "fn main\n",
+            "    var a = Sample(true, 40, 2.5)\n",
+            "    let before = a\n",
+            "    let updated = update(a)\n",
+            "    a.count = a.count + 2\n",
+            "    print(before.count)\n",
+            "    print(updated.count)\n",
+            "    print(a.count)\n",
+            "    print(updated.active)\n",
+            "    print(updated.ratio)\n",
+            "    print(a.active)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n41\n42\nfalse\n3\ntrue\n");
+}
+
+#[test]
+fn record_field_mutation_checks_binding_and_field_types() {
+    for (source, code) in [
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    a.x = 2\n",
+            "E105",
+        ),
+        (
+            "struct A\n    x Int\nfn main\n    var a = A(1)\n    a.x = false\n",
+            "E103",
+        ),
+        (
+            "struct A\n    x Int\nfn main\n    var a = A(1)\n    a.y = 2\n",
+            "E102",
+        ),
+        (
+            "struct A\n    x Int\nfn update(a A)\n    a.x = 2\nfn main\n    update(A(1))\n",
+            "E105",
+        ),
+        ("fn main\n    var a = 1\n    a.x = 2\n", "E103"),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn nested_record_layout_and_value_operations() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("nested.nrn");
+    std::fs::write(
+        &source,
+        concat!(
+            "struct Outer\n",
+            "    active Bool\n",
+            "    inner Inner\n",
+            "    other Inner\n",
+            "struct Inner\n",
+            "    count Int\n",
+            "    flag Bool\n",
+            "fn increment(value Outer) returns Outer\n",
+            "    var result = value\n",
+            "    result.inner.count = result.inner.count + 1\n",
+            "    return result\n",
+            "fn main\n",
+            "    var a = Outer(true, Inner(40, false), Inner(8, true))\n",
+            "    let original = a\n",
+            "    a = increment(a)\n",
+            "    a.other = a.inner\n",
+            "    a.inner.count = 42\n",
+            "    let inner = a.inner\n",
+            "    print(original.inner.count)\n",
+            "    print(a.other.count)\n",
+            "    print(inner.count)\n",
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\n41\n42\n");
+    let output = compiler().arg("abi").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["records"][0]["size"], 16);
+    assert_eq!(report["records"][1]["size"], 40);
+    assert_eq!(report["records"][1]["fields"][1]["offset"], 8);
+    assert_eq!(report["records"][1]["fields"][1]["ty"], "Inner");
+}
+
+#[test]
+fn rejects_recursive_and_unknown_record_fields() {
+    for (source, code) in [
+        ("struct A\n    a A\nfn main\n    print(0)\n", "E121"),
+        (
+            "struct A\n    b B\nstruct B\n    a A\nfn main\n    print(0)\n",
+            "E121",
+        ),
+        ("struct A\n    a Missing\nfn main\n    print(0)\n", "E103"),
+        (
+            "struct A\n    x Int\nfn main\n    let a = A(1)\n    print(a.x.y)\n",
+            "E103",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn record_text_ownership_survives_nested_copy_replacement_and_calls() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/text-records.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"hello!\nreplacement!\nhello!?\nhello!?\n");
+    let output = compiler().arg("abi").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["records"][0]["size"], 32);
+    assert_eq!(report["records"][1]["fields"][0]["ty"], "Text");
+    assert_eq!(report["records"][1]["fields"][0]["size"], 8);
+}
+
+#[test]
+fn records_reject_copying_unique_fields_and_foreign_record_results() {
+    for (source, code) in [
+        (
+            "struct A\n    items IntList\nfn main\n    var a = A(int_list())\n    let b = a.items\n",
+            "E111",
+        ),
+        (
+            "struct A\n    text Text\nextern fn external returns A\nfn main\n    print(0)\n",
+            "E110",
+        ),
+        (
+            "struct A\n    text Text\nfn main\n    let a = A(\"a\")\n    a.text = \"b\"\n",
+            "E105",
+        ),
+    ] {
+        let (output, json) = check(source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn public_record_types_are_nominal_and_module_scoped() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("main.nrn");
+    std::fs::write(
+        directory.path().join("left.nrn"),
+        concat!(
+            "pub struct Value\n    count Int\n",
+            "struct Private\n    hidden Int\n",
+            "pub fn create returns Value\n    return Value(40)\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("right.nrn"),
+        "public struct Value\n    text Text\n",
+    )
+    .unwrap();
+    let formatted = compiler()
+        .args(["format", "--style", "full"])
+        .arg(directory.path().join("left.nrn"))
+        .output()
+        .unwrap();
+    assert!(formatted.status.success(), "{formatted:?}");
+    assert!(String::from_utf8_lossy(&formatted.stdout).contains("public struct Value"));
+    let imports = "import \"left.nrn\" as left\nimport \"right.nrn\" as right\n";
+    std::fs::write(
+        &source,
+        format!(
+            "{imports}struct Pair\n    a left.Value\n    b right.Value\n\
+             fn count(value left.Value) returns Int\n    return value.count\n\
+             fn main\n    let pair = Pair(left.create(), right.Value(\"hello\"))\n    print(count(pair.a))\n    print(pair.b.text)\n"
+        ),
+    )
+    .unwrap();
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"40\nhello\n");
+    let output = compiler().arg("abi").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["records"][0]["fields"][0]["record_id"], 2);
+    assert_eq!(report["records"][0]["fields"][1]["record_id"], 3);
+    assert_ne!(
+        report["records"][2]["module"],
+        report["records"][3]["module"]
+    );
+
+    for (body, code) in [
+        ("fn main\n    let a = Value(1)\n", "E102"),
+        ("fn main\n    let a = left.Private(1)\n", "E115"),
+        (
+            "fn consume(a left.Private)\n    print(0)\nfn main\n    print(0)\n",
+            "E115",
+        ),
+        (
+            "fn main\n    var a = left.Value(1)\n    a = right.Value(\"x\")\n",
+            "E103",
+        ),
+        (
+            "struct Hidden\n    x Int\npub struct Exposed\n    value Hidden\nfn main\n    print(0)\n",
+            "E115",
+        ),
+        (
+            "struct Hidden\n    x Int\npub fn expose returns Hidden\n    return Hidden(1)\nfn main\n    print(0)\n",
+            "E115",
+        ),
+    ] {
+        std::fs::write(&source, format!("{imports}{body}")).unwrap();
+        let output = compiler()
+            .arg("check")
+            .arg(&source)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{body}: {output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["diagnostics"][0]["code"], code, "{body}: {report}");
+    }
+}
+
+#[test]
+fn unique_record_moves_and_field_borrows() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/owned-records.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"1\n65\nlabel!\n0\n1\n");
+}
+
+#[test]
+fn unique_record_ownership_rejects_aliases_and_partial_moves() {
+    for (body, code) in [
+        ("var a = Owner(buffer(), buffer())\n    var b = a", "E111"),
+        (
+            "var a = Owner(buffer(), buffer())\n    var b = move a\n    print(a.first)",
+            "E116",
+        ),
+        ("let a = Owner(buffer(), buffer())", "E111"),
+        (
+            "var a = Owner(buffer(), buffer())\n    var b = a.first",
+            "E111",
+        ),
+        (
+            "var a = Owner(buffer(), buffer())\n    both(a.first, a.first)",
+            "E119",
+        ),
+    ] {
+        let source = format!(
+            "struct Owner\n    first Buffer\n    second Buffer\nfn both(a borrow Buffer, b borrow Buffer)\n    print(0)\nfn main\n    {body}\n"
+        );
+        let (output, json) = check(&source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], code, "{source}: {json}");
+    }
+}
+
+#[test]
+fn disjoint_record_fields_can_be_borrowed_together() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/field-borrows.nrn");
+    let output = run(&source);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"11\n22\n33\n2\n");
+}
+
+#[test]
+fn overlapping_field_borrows_and_whole_record_moves_are_rejected() {
+    for body in [
+        "pair(a.inner.first, a.inner.first)",
+        "pair(borrow a.inner.first, borrow a.inner.first)",
+        "overlap(a.inner, a.inner.first)",
+        "overlap_reverse(a.inner.first, a.inner)",
+        "whole(a.inner.first, move a)",
+        "later(a.inner.first, len(a.inner.first))",
+        "later(borrow a.inner.first, buffer_pop(a.inner.first))",
+    ] {
+        let source = format!(
+            "struct Inner\n    first Buffer\n    second Buffer\nstruct Outer\n    inner Inner\n    other Buffer\nfn pair(a borrow Buffer, b borrow Buffer)\n    print(0)\nfn overlap(a borrow Inner, b borrow Buffer)\n    print(0)\nfn overlap_reverse(a borrow Buffer, b borrow Inner)\n    print(0)\nfn whole(a borrow Buffer, b Outer)\n    print(0)\nfn later(a borrow Buffer, n Int)\n    print(n)\nfn main\n    var a = Outer(Inner(buffer(), buffer()), buffer())\n    {body}\n"
+        );
+        let (output, json) = check(&source);
+        assert_eq!(output.status.code(), Some(1), "{source}: {json}");
+        assert_eq!(json["diagnostics"][0]["code"], "E119", "{source}: {json}");
+    }
+}
+
+#[test]
+fn explicit_field_borrows_cannot_escape() {
+    let source = "struct Owner\n    bytes Buffer\nfn main\n    var a = Owner(buffer())\n    var b = borrow a.bytes\n";
+    let (output, json) = check(source);
+    assert_eq!(output.status.code(), Some(1), "{json}");
+    assert_eq!(json["diagnostics"][0]["code"], "E119");
 }

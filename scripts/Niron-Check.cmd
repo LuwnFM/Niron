@@ -246,6 +246,28 @@ try {
     $null = Invoke-Checked ffi-unresolved $compiler @('build', $native, '-o', $nativeExe) -Exit 2 -StderrContains 'sample_add'
     $null = Invoke-Checked ffi-build $compiler @('build', $native, '-o', $nativeExe, '--library', $library)
     $null = Invoke-Checked ffi-rust $nativeExe -Stdout "42`n"
+    $layoutSource = Join-Path $examples 'record-layout.nrn'
+    $layoutReport = Invoke-Checked record-layout $compiler @('abi', $layoutSource, '--target', 'windows-x64')
+    if ($layoutReport) {
+        $interface = [IO.File]::ReadAllText($layoutReport, $utf8) | ConvertFrom-Json
+        if (-not $interface.ok -or $interface.records[0].size -ne 32 -or
+            $interface.records[0].alignment -ne 8 -or $interface.records[0].fields[1].offset -ne 8 -or
+            $interface.imports[0].symbol -cne 'sample_mix') {
+            throw 'unexpected scalar record layout or ABI inventory'
+        }
+    }
+    $fieldBorrowSource = Join-Path $examples 'field-borrows.nrn'
+    $null = Invoke-Checked record-field-borrows $compiler @('run', $fieldBorrowSource) -Stdout "11`n22`n33`n2`n"
+    $ownedRecordSource = Join-Path $examples 'owned-records.nrn'
+    $null = Invoke-Checked record-owners $compiler @('run', $ownedRecordSource) -Stdout "1`n65`nlabel!`n0`n1`n"
+    $moduleRecordSource = Join-Path $examples 'module-records.nrn'
+    $null = Invoke-Checked record-modules $compiler @('run', $moduleRecordSource) -Stdout "40`nhello`n"
+    $textRecordSource = Join-Path $examples 'text-records.nrn'
+    $null = Invoke-Checked record-text $compiler @('run', $textRecordSource) -Stdout "hello!`nreplacement!`nhello!?`nhello!?`n"
+    $nestedSource = Join-Path $examples 'nested-records.nrn'
+    $null = Invoke-Checked record-nested $compiler @('run', $nestedSource) -Stdout "40`n41`n42`n"
+    $recordSource = Join-Path $examples 'records.nrn'
+    $null = Invoke-Checked record-values $compiler @('run', $recordSource) -Stdout "40`n44`n2.5`ntrue`n"
     $floatExe = Join-Path $outputs 'float.exe'
     $floatSource = Join-Path $interop 'float.nrn'
     $null = Invoke-Checked ffi-build-float $compiler @('build', $floatSource, '-o', $floatExe, '--library', $library)

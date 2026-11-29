@@ -1,0 +1,7 @@
+struct Sample
+    active Bool
+    count Int
+    ratio Float64
+    done Bool
+
+extern fn sample_mix(a Int, b Float64, c Int, d Float64, e Float64) returns Float64

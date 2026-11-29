@@ -9,6 +9,7 @@ pub enum Type {
     IntList,
     Float64,
     FileStatus,
+    Record(usize),
     Void,
 }
 
@@ -18,7 +19,7 @@ impl Type {
     }
 
     pub fn needs_drop(self) -> bool {
-        self.unique() || self == Self::Text
+        self.unique() || matches!(self, Self::Text | Self::Record(_))
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -43,6 +44,7 @@ impl Type {
             Self::IntList => "IntList",
             Self::Float64 => "Float64",
             Self::FileStatus => "FileStatus",
+            Self::Record(_) => "record",
             Self::Void => "no value",
         }
     }
@@ -79,6 +81,20 @@ impl Operator {
 pub struct Unit {
     pub imports: Vec<Import>,
     pub functions: Vec<Function>,
+    pub records: Vec<Record>,
+}
+
+pub struct Record {
+    pub public: bool,
+    pub name: String,
+    pub span: Span,
+    pub fields: Vec<Field>,
+}
+
+pub struct Field {
+    pub name: String,
+    pub span: Span,
+    pub ty: TypeRef,
 }
 
 pub struct Import {
@@ -88,6 +104,12 @@ pub struct Import {
     pub alias_span: Span,
 }
 
+pub enum TypeRef {
+    Builtin(Type),
+    Named(String, Span),
+    Qualified(String, String, Span),
+}
+
 pub struct Function {
     pub public: bool,
     pub test: bool,
@@ -95,14 +117,14 @@ pub struct Function {
     pub span: Span,
     pub end_line: usize,
     pub parameters: Vec<Parameter>,
-    pub result: Type,
+    pub result: TypeRef,
     pub body: Option<Vec<Statement>>,
 }
 
 pub struct Parameter {
     pub name: String,
     pub span: Span,
-    pub ty: Type,
+    pub ty: TypeRef,
     pub borrowed: bool,
 }
 
@@ -115,6 +137,12 @@ pub enum Statement {
     },
     Assign {
         name: String,
+        span: Span,
+        value: Expression,
+    },
+    AssignField {
+        name: String,
+        fields: Vec<String>,
         span: Span,
         value: Expression,
     },
@@ -152,10 +180,10 @@ pub enum Expr {
     Text(String),
     Name(String),
     Move(String),
-    Borrow(String),
+    Borrow(String, Vec<String>),
     Call(String, Vec<Expression>),
     QualifiedCall(String, String, Vec<Expression>),
-    QualifiedValue(String, String),
+    QualifiedValue(String, Vec<String>),
     Negate(Box<Expression>),
     Binary(Operator, Box<Expression>, Box<Expression>),
 }

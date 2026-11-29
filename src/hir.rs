@@ -8,6 +8,7 @@ pub type FunctionId = usize;
 
 pub struct Program {
     pub functions: Vec<Function>,
+    pub records: Vec<crate::layout::RecordLayout>,
     pub entry: Option<FunctionId>,
     pub tests: Vec<TestCase>,
 }
@@ -40,6 +41,7 @@ pub struct Block {
 
 pub enum Statement {
     Store(LocalId, Expression),
+    StoreField(LocalId, u64, Expression),
     Own(LocalId, Expression),
     Replace(LocalId, Expression),
     Call(Expression),
@@ -68,6 +70,13 @@ pub struct Expression {
     pub kind: Expr,
 }
 
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub local: LocalId,
+    pub offset: Option<u64>,
+    pub ty: Type,
+}
+
 pub enum Expr {
     Integer(i64),
     Float(f64),
@@ -75,19 +84,21 @@ pub enum Expr {
     FileStatus(FileStatus),
     Text(String),
     Local(LocalId),
+    RecordNew(usize, Vec<Expression>),
+    RecordField(LocalId, u64),
     NewBuffer,
     Move(LocalId),
     NewList,
-    List(ListOperation, LocalId, Vec<Expression>),
+    List(ListOperation, Place, Vec<Expression>),
     Length(LengthKind, Box<Expression>),
-    Borrow(LocalId),
+    Borrow(Place),
     Assert(Box<Expression>),
     Call(FunctionId, Vec<Expression>),
     Print(Box<Expression>),
-    BufferPush(LocalId, Box<Expression>),
-    BufferPop(LocalId),
-    BufferEmpty(LocalId),
-    File(FileOperation, Box<Expression>, LocalId),
+    BufferPush(Place, Box<Expression>),
+    BufferPop(Place),
+    BufferEmpty(Place),
+    File(FileOperation, Box<Expression>, Place),
     Convert(Box<Expression>),
     Negate(Box<Expression>),
     Binary(Operator, Box<Expression>, Box<Expression>),

@@ -338,6 +338,10 @@ Niron has its own line-oriented lexer, indentation parser, AST, type/resource ch
 
 [Implementation comparison with Rust 1.93.0, abbreviation contract, tool status and roadmap](docs/implementation-identity.en.md) · [Русский](docs/implementation-identity.ru.md).
 
+### Development ABI inventory
+
+`niron abi interface.nrn --target windows-x64` emits the checked scalar C ABI imports as versioned JSON, without linking or requiring main. `niron run main.nrn --library fixture.o` accepts explicit link inputs. See [ABI contract](docs/abi.en.md). The same command reports experimental `struct` declarations with field offsets, size and alignment. [Record layout preview](docs/record-layout.en.md). Record construction, field reading, whole-value copies, nested fields and internal function arguments/results are implemented in this development checkpoint. Integer, Boolean, Float64 and immutable reference-counted Text are supported as leaves. Mutable local fields are assignable; module-qualified public types and constructors are supported; unique Buffer/IntList fields support whole-record moves, disjoint field borrowing and direct collection operations; methods, partial moves and aggregate FFI remain planned. These are development-branch additions; release notes identify published versions.
+
 ### Core-first priorities
 
 Keep Cranelift and measure actual compile time, startup, executable size and runtime before considering another backend. The immediate work is aggregate layouts, uniform typed failures, generic collections and safe FFI boundaries; platform-specific audio/bot examples remain acceptance scenarios, not simultaneous product tracks. [Core-first acceptance gates and current loop rules](docs/core-0.2.3.en.md).
@@ -379,6 +383,8 @@ Original Niron materials (compiler, runtime, tools, examples, documentation, web
 - Contributions follow the same open-source terms; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## References
+
+[Additional native language and FFI references](docs/references-extra.en.md) · [Русский](docs/references-extra.ru.md).
 
 [Complete English reference catalog, research summary and source inventory](docs/references.en.md) · [Original detailed Russian references](docs/language-core-plan.md#9-исходники-языков-и-куда-в-них-смотреть).
 
@@ -654,3 +660,5 @@ English is the primary public documentation language. Russian remains supported.
 ## Release validation
 
 Windows and Linux CI checks native execution, compiler diagnostics, resource cleanup and interoperability. Windows package self-checks are separate from Rust integration tests. See [the latest release](https://github.com/LuwnFM/Niron/releases/latest) and the release notes linked at the top for version-specific verification; historical results are recorded in the release notes. The computational-universality argument concerns idealized semantics, not infinite physical memory.
+
+Development checkpoint: inline nested records support forward type references, nested field paths, value copies and reference-counted Text fields. See [record layout and cleanup](docs/record-layout.en.md). Record names are scoped by module; `pub struct` exposes a type and its constructor. Unique collection fields support whole-record ownership and field-sensitive borrowing; independent fields can be borrowed simultaneously.

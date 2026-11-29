@@ -40,3 +40,7 @@ Use the [implementation identity and alias contract](implementation-identity.en.
 Apply the [core-first acceptance gates](core-0.2.3.en.md) before introducing aggregates, sum types, generics or richer FFI. Preserve explicit ownership transfer, infer only call-scoped borrowing with a known parameter contract, and prefer real utility workloads over feature-count comparisons.
 
 The optional full/short style check is grammar-aware and should not rewrite arbitrary identifiers; preserve mode remains default. Prefer Cranelift's existing optimization levels and reproducible local benchmarks to adding a second backend before there is evidence of need.
+
+## Backend and self-hosting decision
+
+Cranelift remains the only production code-generation backend during core development. Zig CC is a build/cross-compilation aid; no source-to-C backend is implied. A future C backend is conditional on a shared semantic IR, measured portability or optimization benefit, identical checked arithmetic and resource behavior, cross-backend regression tests and acceptable distribution size. C lowering does not remove ABI obligations. LLVM directly and a custom machine-code backend are not current goals. Self-hosting is independent: after language, tooling and library maturity, port frontend/tooling incrementally, keep the Rust bootstrap and use a narrow checked Cranelift adapter if justified. Require repeatable bootstrap builds and conformance before changing the production compiler. No release number is promised for these experiments.

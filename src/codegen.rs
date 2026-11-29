@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::str::FromStr;
 
 use cranelift_codegen::ir::{
-    AbiParam, Block as MachineBlock, InstBuilder, Type as MachineType, Value,
+    AbiParam, Block as MachineBlock, InstBuilder, MemFlags, StackSlotData, StackSlotKind,
+    Type as MachineType, Value,
     condcodes::{FloatCC, IntCC},
     types::{F64, I8, I64},
 };
@@ -14,9 +15,10 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use target_lexicon::Triple;
 
 use crate::hir::{
-    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Program,
+    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Place, Program,
     Statement,
 };
+use crate::layout::{RecordLayout, Storage};
 use crate::syntax::{Operator, Type};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,12 +54,12 @@ impl Target {
 type BackendResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn value_type(ty: Type, pointer: MachineType) -> MachineType {
-    match ty {
-        Type::Integer => I64,
-        Type::Float64 => F64,
-        Type::Boolean | Type::FileStatus => I8,
-        Type::Text | Type::Buffer | Type::IntList => pointer,
-        Type::Void => unreachable!("void has no value representation"),
+    match Storage::of(ty) {
+        Some(Storage::Integer64) => I64,
+        Some(Storage::Float64) => F64,
+        Some(Storage::Byte) => I8,
+        Some(Storage::Pointer) => pointer,
+        None => unreachable!("void has no value representation"),
     }
 }
 
@@ -221,13 +223,16 @@ pub fn object(
             FunctionBody::Defined(_) => (format!("niron_function_{index}"), Linkage::Local),
         };
         let mut signature = module.make_signature();
+        if matches!(function.result, Type::Record(_)) {
+            signature.params.push(AbiParam::new(pointer));
+        }
         signature.params.extend(
             function
                 .parameters
                 .iter()
                 .map(|&ty| AbiParam::new(value_type(ty, pointer))),
         );
-        if function.result != Type::Void {
+        if function.result != Type::Void && !matches!(function.result, Type::Record(_)) {
             signature
                 .returns
                 .push(AbiParam::new(value_type(function.result, pointer)));
@@ -273,9 +278,21 @@ pub fn object(
             .iter()
             .map(|&ty| builder.declare_var(value_type(ty, pointer)))
             .collect();
+        let return_area =
+            matches!(function.result, Type::Record(_)).then(|| builder.block_params(entry)[0]);
         for (index, variable) in variables.iter().take(function.parameters.len()).enumerate() {
-            let value = builder.block_params(entry)[index];
+            let value = builder.block_params(entry)[index + usize::from(return_area.is_some())];
             builder.def_var(*variable, value);
+        }
+        for (&variable, &ty) in variables
+            .iter()
+            .zip(&function.locals)
+            .skip(function.parameters.len())
+        {
+            if let Type::Record(id) = ty {
+                let address = record_slot(&mut builder, pointer, &program.records[id]);
+                builder.def_var(variable, address);
+            }
         }
         let mut generator = Generator {
             builder,
@@ -291,6 +308,8 @@ pub fn object(
                 })
                 .collect(),
             functions: &ids,
+            records: &program.records,
+            return_area,
             runtime: &runtime,
             strings: &mut strings,
             loops: Vec::new(),
@@ -313,6 +332,19 @@ fn define(module: &mut ObjectModule, id: FuncId, context: &mut Context) -> Backe
     Ok(())
 }
 
+fn record_slot(
+    builder: &mut FunctionBuilder<'_>,
+    pointer: MachineType,
+    record: &RecordLayout,
+) -> Value {
+    let slot = builder.create_sized_stack_slot(StackSlotData::new(
+        StackSlotKind::ExplicitSlot,
+        record.size as u32,
+        record.alignment.trailing_zeros() as u8,
+    ));
+    builder.ins().stack_addr(pointer, slot, 0)
+}
+
 struct LoopTargets {
     next: MachineBlock,
     exit: MachineBlock,
@@ -326,6 +358,8 @@ struct Generator<'a, 'ir> {
     variables: Vec<Variable>,
     active_owners: Vec<(usize, Type)>,
     functions: &'a [FuncId],
+    records: &'a [RecordLayout],
+    return_area: Option<Value>,
     runtime: &'a [FuncId],
     strings: &'a mut HashMap<String, DataId>,
     loops: Vec<LoopTargets>,
@@ -337,18 +371,24 @@ impl Generator<'_, '_> {
         for statement in &block.statements {
             match statement {
                 Statement::Store(local, value) => {
-                    let value = self.value(value)?;
-                    self.builder.def_var(self.variables[*local], value);
+                    let saved = self.value(value)?;
+                    self.builder.def_var(self.variables[*local], saved);
+                }
+                Statement::StoreField(local, offset, value) => {
+                    let saved = self.value(value)?;
+                    let address = self.builder.use_var(self.variables[*local]);
+                    self.drop_field(value.ty, address, *offset);
+                    self.store_field(value.ty, saved, address, *offset);
                 }
                 Statement::Own(local, value) => {
                     let saved = self.value(value)?;
-                    self.builder.def_var(self.variables[*local], saved);
+                    self.bind_owner(*local, value.ty, saved);
                     self.active_owners.push((*local, value.ty));
                 }
                 Statement::Replace(local, value) => {
                     let saved = self.value(value)?;
                     self.drop_owner(*local, value.ty);
-                    self.builder.def_var(self.variables[*local], saved);
+                    self.bind_owner(*local, value.ty, saved);
                 }
                 Statement::Call(call) => {
                     if let Some(value) = self.expression(call)? {
@@ -468,9 +508,16 @@ impl Generator<'_, '_> {
                 }
                 Statement::Return(value) => {
                     if let Some(value) = value {
-                        let value = self.value(value)?;
-                        self.drop_owners(0);
-                        self.builder.ins().return_(&[value]);
+                        let saved = self.value(value)?;
+                        if let Type::Record(id) = value.ty {
+                            let destination = self.return_area.expect("record return area");
+                            self.copy_record(id, saved, destination);
+                            self.drop_owners(0);
+                            self.builder.ins().return_(&[]);
+                        } else {
+                            self.drop_owners(0);
+                            self.builder.ins().return_(&[saved]);
+                        }
                     } else {
                         self.drop_owners(0);
                         self.builder.ins().return_(&[]);
@@ -485,6 +532,121 @@ impl Generator<'_, '_> {
         Ok(())
     }
 
+    // Transfer the owned leaves of a temporary into uninitialized storage.
+    // The source slot is not an owner after this operation.
+    fn copy_record(&mut self, id: usize, source: Value, destination: Value) {
+        let pointer = self.module.target_config().pointer_type();
+        for &(ty, offset) in &self.records[id].leaves {
+            let value = self.builder.ins().load(
+                value_type(ty, pointer),
+                MemFlags::new(),
+                source,
+                offset as i32,
+            );
+            self.builder
+                .ins()
+                .store(MemFlags::new(), value, destination, offset as i32);
+        }
+    }
+
+    fn bind_owner(&mut self, local: usize, ty: Type, value: Value) {
+        let variable = self.variables[local];
+        if let Type::Record(id) = ty {
+            let destination = self.builder.use_var(variable);
+            self.copy_record(id, value, destination);
+        } else {
+            self.builder.def_var(variable, value);
+        }
+    }
+
+    fn record_texts(&mut self, id: usize, address: Value, routine: Runtime) {
+        let pointer = self.module.target_config().pointer_type();
+        for &(ty, offset) in self.records[id].leaves.iter().rev() {
+            if ty == Type::Text {
+                let text =
+                    self.builder
+                        .ins()
+                        .load(pointer, MemFlags::new(), address, offset as i32);
+                self.call(self.runtime[routine as usize], &[text]);
+            }
+        }
+    }
+
+    fn drop_record(&mut self, id: usize, address: Value) {
+        let pointer = self.module.target_config().pointer_type();
+        for &(ty, offset) in self.records[id].leaves.iter().rev() {
+            let routine = match ty {
+                Type::Text => Runtime::TextDrop,
+                Type::Buffer => Runtime::BufferDrop,
+                Type::IntList => Runtime::ListDrop,
+                _ => continue,
+            };
+            let value = self
+                .builder
+                .ins()
+                .load(pointer, MemFlags::new(), address, offset as i32);
+            self.call(self.runtime[routine as usize], &[value]);
+        }
+    }
+
+    fn move_record(&mut self, id: usize, source: Value) -> Value {
+        let pointer = self.module.target_config().pointer_type();
+        let destination = record_slot(&mut self.builder, pointer, &self.records[id]);
+        self.copy_record(id, source, destination);
+        let empty = self.builder.ins().iconst(pointer, 0);
+        for &(ty, offset) in &self.records[id].leaves {
+            if ty.needs_drop() {
+                self.builder
+                    .ins()
+                    .store(MemFlags::new(), empty, source, offset as i32);
+            }
+        }
+        destination
+    }
+
+    fn clone_record(&mut self, id: usize, source: Value) -> Value {
+        let pointer = self.module.target_config().pointer_type();
+        let destination = record_slot(&mut self.builder, pointer, &self.records[id]);
+        self.copy_record(id, source, destination);
+        self.record_texts(id, destination, Runtime::TextRetain);
+        destination
+    }
+
+    fn drop_field(&mut self, ty: Type, address: Value, offset: u64) {
+        match ty {
+            Type::Record(id) => {
+                let field = self.builder.ins().iadd_imm(address, offset as i64);
+                self.drop_record(id, field);
+            }
+            Type::Text | Type::Buffer | Type::IntList => {
+                let pointer = self.module.target_config().pointer_type();
+                let value =
+                    self.builder
+                        .ins()
+                        .load(pointer, MemFlags::new(), address, offset as i32);
+                let routine = match ty {
+                    Type::Text => Runtime::TextDrop,
+                    Type::Buffer => Runtime::BufferDrop,
+                    Type::IntList => Runtime::ListDrop,
+                    _ => unreachable!(),
+                };
+                self.call(self.runtime[routine as usize], &[value]);
+            }
+            _ => {}
+        }
+    }
+
+    fn store_field(&mut self, ty: Type, value: Value, address: Value, offset: u64) {
+        if let Type::Record(id) = ty {
+            let destination = self.builder.ins().iadd_imm(address, offset as i64);
+            self.copy_record(id, value, destination);
+        } else {
+            self.builder
+                .ins()
+                .store(MemFlags::new(), value, address, offset as i32);
+        }
+    }
+
     fn drop_owners(&mut self, from: usize) {
         for index in (from..self.active_owners.len()).rev() {
             let (local, ty) = self.active_owners[index];
@@ -494,6 +656,10 @@ impl Generator<'_, '_> {
 
     fn drop_owner(&mut self, local: usize, ty: Type) {
         let value = self.builder.use_var(self.variables[local]);
+        if let Type::Record(id) = ty {
+            self.drop_record(id, value);
+            return;
+        }
         // The drop routines accept the null value left behind by a move.
         let routine = match ty {
             Type::Buffer => Runtime::BufferDrop,
@@ -505,8 +671,28 @@ impl Generator<'_, '_> {
     }
 
     fn drop_temporary(&mut self, ty: Type, value: Value) {
-        if ty == Type::Text {
-            self.call(self.runtime[Runtime::TextDrop as usize], &[value]);
+        match ty {
+            Type::Text => {
+                self.call(self.runtime[Runtime::TextDrop as usize], &[value]);
+            }
+            Type::Record(id) => self.drop_record(id, value),
+            _ => {}
+        }
+    }
+
+    fn place(&mut self, place: Place) -> Value {
+        let address = self.builder.use_var(self.variables[place.local]);
+        if let Some(offset) = place.offset {
+            if matches!(place.ty, Type::Record(_)) {
+                self.builder.ins().iadd_imm(address, offset as i64)
+            } else {
+                let pointer = self.module.target_config().pointer_type();
+                self.builder
+                    .ins()
+                    .load(pointer, MemFlags::new(), address, offset as i32)
+            }
+        } else {
+            address
         }
     }
 
@@ -525,17 +711,53 @@ impl Generator<'_, '_> {
             Expr::Text(value) => self.text(value)?,
             Expr::Local(id) => {
                 let value = self.builder.use_var(self.variables[*id]);
-                if expression.ty == Type::Text {
-                    self.call(self.runtime[Runtime::TextRetain as usize], &[value]);
+                match expression.ty {
+                    Type::Record(record) => self.clone_record(record, value),
+                    Type::Text => {
+                        self.call(self.runtime[Runtime::TextRetain as usize], &[value]);
+                        value
+                    }
+                    _ => value,
                 }
-                value
             }
-            Expr::Borrow(id) => self.builder.use_var(self.variables[*id]),
+            Expr::RecordNew(id, fields) => {
+                let pointer = self.module.target_config().pointer_type();
+                let address = record_slot(&mut self.builder, pointer, &self.records[*id]);
+                for (index, expression) in fields.iter().enumerate() {
+                    let value = self.value(expression)?;
+                    let offset = self.records[*id].fields[index].offset;
+                    self.store_field(expression.ty, value, address, offset);
+                }
+                address
+            }
+            Expr::RecordField(local, offset) => {
+                let address = self.builder.use_var(self.variables[*local]);
+                if let Type::Record(id) = expression.ty {
+                    let source = self.builder.ins().iadd_imm(address, *offset as i64);
+                    self.clone_record(id, source)
+                } else {
+                    let pointer = self.module.target_config().pointer_type();
+                    let value = self.builder.ins().load(
+                        value_type(expression.ty, pointer),
+                        MemFlags::new(),
+                        address,
+                        *offset as i32,
+                    );
+                    if expression.ty == Type::Text {
+                        self.call(self.runtime[Runtime::TextRetain as usize], &[value]);
+                    }
+                    value
+                }
+            }
+            Expr::Borrow(place) => self.place(*place),
             Expr::NewBuffer => self.runtime_value(Runtime::BufferNew, &[]),
             Expr::NewList => self.runtime_value(Runtime::ListNew, &[]),
             Expr::Move(id) => {
                 let slot = self.variables[*id];
                 let value = self.builder.use_var(slot);
+                if let Type::Record(record) = expression.ty {
+                    return Ok(Some(self.move_record(record, value)));
+                }
                 let pointer = self.module.target_config().pointer_type();
                 // A moved slot holds no allocation, even on a path merged later.
                 let empty = self.builder.ins().iconst(pointer, 0);
@@ -543,10 +765,17 @@ impl Generator<'_, '_> {
                 value
             }
             Expr::Call(id, arguments) => {
-                let arguments = arguments
+                let mut arguments = arguments
                     .iter()
                     .map(|arg| self.value(arg))
                     .collect::<BackendResult<Vec<_>>>()?;
+                if let Type::Record(record) = expression.ty {
+                    let pointer = self.module.target_config().pointer_type();
+                    let address = record_slot(&mut self.builder, pointer, &self.records[record]);
+                    arguments.insert(0, address);
+                    self.call(self.functions[*id], &arguments);
+                    return Ok(Some(address));
+                }
                 return Ok(self.call(self.functions[*id], &arguments));
             }
             Expr::Print(value) => {
@@ -556,7 +785,7 @@ impl Generator<'_, '_> {
                     Type::Boolean => Runtime::PrintBoolean,
                     Type::Text => Runtime::PrintText,
                     Type::FileStatus => Runtime::PrintFileStatus,
-                    Type::Void | Type::Buffer | Type::IntList => {
+                    Type::Void | Type::Buffer | Type::IntList | Type::Record(_) => {
                         unreachable!("the checker requires a printable value")
                     }
                 };
@@ -570,22 +799,22 @@ impl Generator<'_, '_> {
                 self.drop_temporary(value.ty, printed);
                 return Ok(None);
             }
-            Expr::BufferPush(local, value) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferPush(place, value) => {
+                let owner = self.place(*place);
                 let value = self.value(value)?;
                 return Ok(self.call(self.runtime[Runtime::BufferPush as usize], &[owner, value]));
             }
-            Expr::BufferPop(local) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferPop(place) => {
+                let owner = self.place(*place);
                 self.runtime_value(Runtime::BufferPop, &[owner])
             }
-            Expr::BufferEmpty(local) => {
-                let owner = self.builder.use_var(self.variables[*local]);
+            Expr::BufferEmpty(place) => {
+                let owner = self.place(*place);
                 self.runtime_byte(Runtime::BufferEmpty, &[owner])
             }
-            Expr::File(operation, path, local) => {
+            Expr::File(operation, path, place) => {
                 let path = self.value(path)?;
-                let owner = self.builder.use_var(self.variables[*local]);
+                let owner = self.place(*place);
                 let routine = match operation {
                     FileOperation::Read => Runtime::FileRead,
                     FileOperation::Write => Runtime::FileWrite,
@@ -594,9 +823,9 @@ impl Generator<'_, '_> {
                 self.drop_temporary(Type::Text, path);
                 status
             }
-            Expr::List(operation, local, arguments) => {
+            Expr::List(operation, place, arguments) => {
                 let mut values = Vec::with_capacity(arguments.len() + 1);
-                values.push(self.builder.use_var(self.variables[*local]));
+                values.push(self.place(*place));
                 for argument in arguments {
                     values.push(self.value(argument)?);
                 }

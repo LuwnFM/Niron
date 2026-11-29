@@ -98,7 +98,7 @@ void niron_text_retain(NironText *text) {
 }
 
 void niron_text_drop(NironText *text) {
-    if (text->references && --text->references == 0) free(text);
+    if (text && text->references && --text->references == 0) free(text);
 }
 
 NironText *niron_text_concat(const NironText *left, const NironText *right) {
