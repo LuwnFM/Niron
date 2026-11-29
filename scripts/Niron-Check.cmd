@@ -256,6 +256,8 @@ try {
             throw 'unexpected scalar record layout or ABI inventory'
         }
     }
+    $fieldBorrowSource = Join-Path $examples 'field-borrows.nrn'
+    $null = Invoke-Checked record-field-borrows $compiler @('run', $fieldBorrowSource) -Stdout "11`n22`n33`n2`n"
     $ownedRecordSource = Join-Path $examples 'owned-records.nrn'
     $null = Invoke-Checked record-owners $compiler @('run', $ownedRecordSource) -Stdout "1`n65`nlabel!`n0`n1`n"
     $moduleRecordSource = Join-Path $examples 'module-records.nrn'

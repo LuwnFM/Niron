@@ -148,4 +148,4 @@ Text fields now have reference-counted copy, transfer and cleanup semantics in t
 
 Record type lookup is module-scoped and nominal, including qualified public constructors, parameters, results and nested fields. Public signatures cannot expose private records.
 
-Unique records now support whole-record moves and call-scoped field borrows in development. Partial moves and direct built-in collection operations on field paths remain open.
+Unique records now support whole-record moves and call-scoped field borrows in development. Borrow checking distinguishes disjoint field ranges and rejects overlapping parent/child borrows. Built-in collection operations support field paths. Partial moves remain open.
