@@ -200,7 +200,13 @@ impl<'a> Tokens<'a> {
                 Expr::Move(self.identifier()?.0)
             }
             Kind::Word(word) if word == "borrow" && matches!(self.peek(), Some(Kind::Word(_))) => {
-                Expr::Borrow(self.identifier()?.0)
+                let (name, _) = self.identifier()?;
+                let fields = self
+                    .member()?
+                    .map(|first| self.field_path(first))
+                    .transpose()?
+                    .unwrap_or_default();
+                Expr::Borrow(name, fields)
             }
             Kind::Word(name) if !reserved(&name) => {
                 let member = self.member()?;

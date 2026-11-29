@@ -180,7 +180,7 @@ pub enum Expr {
     Text(String),
     Name(String),
     Move(String),
-    Borrow(String),
+    Borrow(String, Vec<String>),
     Call(String, Vec<Expression>),
     QualifiedCall(String, String, Vec<Expression>),
     QualifiedValue(String, Vec<String>),

@@ -555,7 +555,11 @@ impl<'a> Checker<'a> {
                     );
                 }
                 let (ty, offset) = self.record_path(local.ty, fields, *span)?;
-                let place = Place { local: local.id, offset: Some(offset), ty };
+                let place = Place {
+                    local: local.id,
+                    offset: Some(offset),
+                    ty,
+                };
                 self.require_place(local, place, name, *span)?;
                 let checked = self.expect(value, ty)?;
                 self.require_place(local, place, name, *span)?;
@@ -746,7 +750,7 @@ impl<'a> Checker<'a> {
                 self.moved[local.id] = Some(source.span);
                 (local.ty, Expr::Move(local.id))
             }
-            Parsed::Borrow(_) => {
+            Parsed::Borrow(..) => {
                 return Err(Diagnostic::new(
                     "E119",
                     source.span,
@@ -759,7 +763,11 @@ impl<'a> Checker<'a> {
                     && matches!(local.ty, Type::Record(_))
                 {
                     let (ty, offset) = self.record_path(local.ty, fields, source.span)?;
-                    let place = Place { local: local.id, offset: Some(offset), ty };
+                    let place = Place {
+                        local: local.id,
+                        offset: Some(offset),
+                        ty,
+                    };
                     self.require_place(local, place, namespace, source.span)?;
                     if self.unique(ty) {
                         return Err(buffer_error(
@@ -858,11 +866,17 @@ impl<'a> Checker<'a> {
         source: &syntax::Expression,
     ) -> Result<Option<(Local, Place)>, Diagnostic> {
         let (name, fields) = match &source.kind {
-            syntax::Expr::Name(name) | syntax::Expr::Borrow(name) => (name, None),
-            syntax::Expr::QualifiedValue(name, fields) => (name, Some(fields)),
+            syntax::Expr::Name(name) => (name, None),
+            syntax::Expr::Borrow(name, fields) if fields.is_empty() => (name, None),
+            syntax::Expr::Borrow(name, fields) | syntax::Expr::QualifiedValue(name, fields) => {
+                (name, Some(fields))
+            }
             _ => return Ok(None),
         };
         let Some(local) = self.local(name) else {
+            if fields.is_none() || matches!(&source.kind, syntax::Expr::Borrow(..)) {
+                return Err(unknown(source.span, name));
+            }
             return Ok(None);
         };
         let (ty, offset) = if let Some(fields) = fields {
@@ -889,6 +903,12 @@ impl<'a> Checker<'a> {
         source: &syntax::Expression,
         ty: Type,
     ) -> Result<(Local, Place), Diagnostic> {
+        if matches!(&source.kind, syntax::Expr::Borrow(..)) {
+            return Err(buffer_error(
+                source.span,
+                "pass the collection name or field directly",
+            ));
+        }
         let (local, place) = self
             .place(source)?
             .filter(|(_, place)| place.ty == ty)
@@ -906,13 +926,25 @@ impl<'a> Checker<'a> {
         };
         let size = |ty| match ty {
             Type::Record(id) => self.symbols.records[id].size,
-            _ => Storage::of(ty).expect("places have storage").size_and_alignment().0,
+            _ => Storage::of(ty)
+                .expect("places have storage")
+                .size_and_alignment()
+                .0,
         };
         a < b + size(right.ty) && b < a + size(left.ty)
     }
 
     fn require_live(&self, local: Local, name: &str, span: Span) -> Result<(), Diagnostic> {
-        self.require_place(local, Place { local: local.id, offset: None, ty: local.ty }, name, span)
+        self.require_place(
+            local,
+            Place {
+                local: local.id,
+                offset: None,
+                ty: local.ty,
+            },
+            name,
+            span,
+        )
     }
 
     fn require_place(
@@ -930,7 +962,9 @@ impl<'a> Checker<'a> {
             return Err(Diagnostic::new(
                 "E119",
                 span,
-                format!("'{name}' overlaps a place already exclusively borrowed by an earlier argument"),
+                format!(
+                    "'{name}' overlaps a place already exclusively borrowed by an earlier argument"
+                ),
             )
             .related(*borrowed));
         }
@@ -1047,7 +1081,8 @@ impl<'a> Checker<'a> {
     fn length(&mut self, name: &str, value: &syntax::Expression) -> Result<Expression, Diagnostic> {
         let (kind, argument) = if name == "text_bytes" {
             (LengthKind::TextBytes, self.expect(value, Type::Text)?)
-        } else if let Some((local, place)) = self.place(value)?
+        } else if !matches!(&value.kind, syntax::Expr::Borrow(..))
+            && let Some((local, place)) = self.place(value)?
             && place.ty.unique()
         {
             self.require_place(local, place, "collection owner", value.span)?;

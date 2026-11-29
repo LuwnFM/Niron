@@ -19,7 +19,7 @@ fn main
     var a = Outer(Inner(buffer(), buffer()), buffer(), int_list())
     list_push(a.values, 1)
     list_push(a.values, 2)
-    pair(a.inner.first, a.inner.second, 11 + len(a.other))
+    pair(borrow a.inner.first, a.inner.second, 11 + len(a.other))
     print(buffer_pop(a.inner.first))
     print(buffer_pop(a.inner.second))
     separate(a.inner, a.other)

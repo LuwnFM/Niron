@@ -15,8 +15,8 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 use target_lexicon::Triple;
 
 use crate::hir::{
-    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Place,
-    Program, Statement,
+    Block, Expr, Expression, FileOperation, FunctionBody, LengthKind, ListOperation, Place, Program,
+    Statement,
 };
 use crate::layout::{RecordLayout, Storage};
 use crate::syntax::{Operator, Type};

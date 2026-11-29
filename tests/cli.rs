@@ -1960,10 +1960,12 @@ fn disjoint_record_fields_can_be_borrowed_together() {
 fn overlapping_field_borrows_and_whole_record_moves_are_rejected() {
     for body in [
         "pair(a.inner.first, a.inner.first)",
+        "pair(borrow a.inner.first, borrow a.inner.first)",
         "overlap(a.inner, a.inner.first)",
         "overlap_reverse(a.inner.first, a.inner)",
         "whole(a.inner.first, move a)",
         "later(a.inner.first, len(a.inner.first))",
+        "later(borrow a.inner.first, buffer_pop(a.inner.first))",
     ] {
         let source = format!(
             "struct Inner\n    first Buffer\n    second Buffer\nstruct Outer\n    inner Inner\n    other Buffer\nfn pair(a borrow Buffer, b borrow Buffer)\n    print(0)\nfn overlap(a borrow Inner, b borrow Buffer)\n    print(0)\nfn overlap_reverse(a borrow Buffer, b borrow Inner)\n    print(0)\nfn whole(a borrow Buffer, b Outer)\n    print(0)\nfn later(a borrow Buffer, n Int)\n    print(n)\nfn main\n    var a = Outer(Inner(buffer(), buffer()), buffer())\n    {body}\n"
@@ -1972,4 +1974,12 @@ fn overlapping_field_borrows_and_whole_record_moves_are_rejected() {
         assert_eq!(output.status.code(), Some(1), "{source}: {json}");
         assert_eq!(json["diagnostics"][0]["code"], "E119", "{source}: {json}");
     }
+}
+
+#[test]
+fn explicit_field_borrows_cannot_escape() {
+    let source = "struct Owner\n    bytes Buffer\nfn main\n    var a = Owner(buffer())\n    var b = borrow a.bytes\n";
+    let (output, json) = check(source);
+    assert_eq!(output.status.code(), Some(1), "{json}");
+    assert_eq!(json["diagnostics"][0]["code"], "E119");
 }
