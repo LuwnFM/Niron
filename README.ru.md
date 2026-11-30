@@ -22,7 +22,7 @@
   <a href="#дорожная-карта">Roadmap</a>
 </p>
 <p align="center">
-  <a href="https://luwnfm.github.io/Niron/ru/">Сайт</a> ·
+  <a href="https://luwn-dev.github.io/Niron-Lang/ru/">Сайт</a> ·
   <a href="docs/language-core-plan.md">Спецификация</a> ·
   <a href="https://github.com/LuwnFM/Niron/issues">Issues</a> ·
   <a href="CONTRIBUTING.md">Участие</a>

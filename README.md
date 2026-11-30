@@ -13,7 +13,7 @@
 </p>
 <p align="center"><strong><a href="https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip">Download Windows x64 (ZIP)</a></strong> · <a href="https://github.com/LuwnFM/Niron/releases">Releases</a></p>
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
-<p align="center"><a href="https://luwnfm.github.io/Niron/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
+<p align="center"><a href="https://luwn-dev.github.io/Niron-Lang/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
 
 **Release notes** [v0.2.3](docs/releases/0.2.3.md)
 
