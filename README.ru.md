@@ -3,8 +3,8 @@
 </p>
 <p align="center"><a href="README.md">English</a> · Русский</p>
 <p align="center">
-  <a href="https://github.com/LuwnFM/Niron/actions/workflows/ci.yml"><img alt="Compiler checks" src="https://github.com/LuwnFM/Niron/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/LuwnFM/Niron/releases"><img alt="Release" src="https://img.shields.io/github/v/release/LuwnFM/Niron?label=release&amp;color=168a80"></a>
+  <a href="https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml"><img alt="Compiler checks" src="https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/luwn-dev/Niron-Lang/releases"><img alt="Release" src="https://img.shields.io/github/v/release/luwn-dev/Niron-Lang?label=release&amp;color=168a80"></a>
 </p>
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-2575b9">
@@ -13,8 +13,8 @@
   <a href="LICENSING.md"><img alt="MIT or Apache 2.0 or GPLv3" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache%202.0%20%2F%20GPLv3-168a80"></a>
 </p>
 <p align="center">
-  <strong><a href="https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip">Скачать Windows x64 (ZIP)</a></strong>
-  · <a href="https://github.com/LuwnFM/Niron/releases">Релизы</a>
+  <strong><a href="https://github.com/luwn-dev/Niron-Lang/releases/latest/download/Niron-Windows-x64.zip">Скачать Windows x64 (ZIP)</a></strong>
+  · <a href="https://github.com/luwn-dev/Niron-Lang/releases">Релизы</a>
 </p>
 <p align="center">
   <a href="#установка-на-windows-x64">Быстрый старт</a> ·
@@ -24,14 +24,14 @@
 <p align="center">
   <a href="https://luwn-dev.github.io/Niron-Lang/ru/">Сайт</a> ·
   <a href="docs/language-core-plan.md">Спецификация</a> ·
-  <a href="https://github.com/LuwnFM/Niron/issues">Issues</a> ·
+  <a href="https://github.com/luwn-dev/Niron-Lang/issues">Issues</a> ·
   <a href="CONTRIBUTING.md">Участие</a>
 </p>
 
 **Заметки к выпуску** [v0.2.3](docs/releases/0.2.3.md)
 
 > [!NOTE]
-> Niron — ранний прототип, не стабильная спецификация. Актуальный готовый комплект: [последний опубликованный релиз](https://github.com/LuwnFM/Niron/releases/latest). Реализованные возможности и будущие предложения разделены ниже.
+> Niron — ранний прототип, не стабильная спецификация. Актуальный готовый комплект: [последний опубликованный релиз](https://github.com/luwn-dev/Niron-Lang/releases/latest). Реализованные возможности и будущие предложения разделены ниже.
 
 **Начать работу:** скачайте ZIP, распакуйте целиком, запустите `Niron-Associate.cmd` и откройте `examples/hello.niron`. Для диагностики — `Niron-Check.cmd`. Rust, Zig и C++ Build Tools для готового комплекта не нужны.
 
@@ -104,10 +104,10 @@ Hello from Niron!
 
 ### Скачать готовый компилятор
 
-**[GitHub Releases → Assets](https://github.com/LuwnFM/Niron/releases)** — основной канал поставки. Выберите `Niron-Windows-x64.zip` и распакуйте его целиком **один раз** в постоянную папку.
+**[GitHub Releases → Assets](https://github.com/luwn-dev/Niron-Lang/releases)** — основной канал поставки. Выберите `Niron-Windows-x64.zip` и распакуйте его целиком **один раз** в постоянную папку.
 
 > [!IMPORTANT]
-> Не скачивайте автоматические архивы **Source code (zip/tar.gz)** или отдельные CMD из папки scripts: они не содержат готового `niron.exe`. Если релиз ещё собирается, используйте [последний успешный CI](https://github.com/LuwnFM/Niron/actions/workflows/ci.yml?query=branch%3Amain): скачайте артефакт Niron-Windows-x64, затем распакуйте находящийся внутри ZIP.
+> Не скачивайте автоматические архивы **Source code (zip/tar.gz)** или отдельные CMD из папки scripts: они не содержат готового `niron.exe`. Если релиз ещё собирается, используйте [последний успешный CI](https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml?query=branch%3Amain): скачайте артефакт Niron-Windows-x64, затем распакуйте находящийся внутри ZIP.
 
 ```text
 Niron-Windows-x64/             (папка, куда распакован ZIP)
@@ -639,7 +639,7 @@ D применялся в серверном ПО, научных вычисле
 
 ## Архитектурный аудит и план развития Niron
 
-Аудит сопоставляет актуальное состояние [репозитория Niron](https://github.com/LuwnFM/Niron/tree/main), исходники компилятора, тесты, README и наш [полный план разработки](https://github.com/LuwnFM/Niron/blob/main/docs/language-core-plan.md).
+Аудит сопоставляет актуальное состояние [репозитория Niron](https://github.com/luwn-dev/Niron-Lang/tree/main), исходники компилятора, тесты, README и наш [полный план разработки](https://github.com/luwn-dev/Niron-Lang/blob/main/docs/language-core-plan.md).
 
 **Нативный компилятор и основные инструменты работают; часть возможностей ядра и интеграций остаётся экспериментальной.** Поддерживаются самостоятельные программы Windows и Linux, семантическая проверка и ограниченный C ABI. Теперь важно расширять возможности ядра так, чтобы через несколько версий не пришлось полностью переписывать компилятор.
 
@@ -1319,4 +1319,4 @@ Python, Java, C#, JavaScript, дополнительные нативные яз
 
 ## Проверки выпуска
 
-CI Windows и Linux проверяет нативное исполнение, диагностику, ресурсы и межъязыковые вызовы. Самопроверка переносимого Windows-комплекта учитывается отдельно от интеграционных тестов Rust. Результаты конкретных версий доступны в [релизах](https://github.com/LuwnFM/Niron/releases) и заметках к выпускам. Доказательство универсальности относится к идеализированной семантике, а не бесконечной физической памяти.
+CI Windows и Linux проверяет нативное исполнение, диагностику, ресурсы и межъязыковые вызовы. Самопроверка переносимого Windows-комплекта учитывается отдельно от интеграционных тестов Rust. Результаты конкретных версий доступны в [релизах](https://github.com/luwn-dev/Niron-Lang/releases) и заметках к выпускам. Доказательство универсальности относится к идеализированной семантике, а не бесконечной физической памяти.
