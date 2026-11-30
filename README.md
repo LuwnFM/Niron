@@ -3,22 +3,22 @@
 </p>
 <p align="center">English · <a href="README.ru.md">Русский</a></p>
 <p align="center">
-  <a href="https://github.com/LuwnFM/Niron/actions/workflows/ci.yml"><img alt="Compiler checks" src="https://github.com/LuwnFM/Niron/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/LuwnFM/Niron/releases"><img alt="Release" src="https://img.shields.io/github/v/release/LuwnFM/Niron?label=release"></a>
+  <a href="https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml"><img alt="Compiler checks" src="https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/luwn-dev/Niron-Lang/releases"><img alt="Release" src="https://img.shields.io/github/v/release/luwn-dev/Niron-Lang?label=release"></a>
 </p>
 <p align="center">
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-2575b9">
   <img alt="Linux x64" src="https://img.shields.io/badge/Linux-x64-59636e">
   <a href="LICENSING.md"><img alt="MIT or Apache 2.0 or GPLv3" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache%202.0%20%2F%20GPLv3-168a80"></a>
 </p>
-<p align="center"><strong><a href="https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip">Download Windows x64 (ZIP)</a></strong> · <a href="https://github.com/LuwnFM/Niron/releases">Releases</a></p>
+<p align="center"><strong><a href="https://github.com/luwn-dev/Niron-Lang/releases/latest/download/Niron-Windows-x64.zip">Download Windows x64 (ZIP)</a></strong> · <a href="https://github.com/luwn-dev/Niron-Lang/releases">Releases</a></p>
 <p align="center"><a href="#windows-x64-installation">Get started</a> · <a href="#language">Language</a> · <a href="#roadmap">Roadmap</a></p>
-<p align="center"><a href="https://luwn-dev.github.io/Niron-Lang/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/LuwnFM/Niron/issues">Issues</a></p>
+<p align="center"><a href="https://luwn-dev.github.io/Niron-Lang/">Website</a> · <a href="docs/language-core-plan.en.md">Specification</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/luwn-dev/Niron-Lang/issues">Issues</a></p>
 
 **Release notes** [v0.2.3](docs/releases/0.2.3.md)
 
 > [!NOTE]
-> Niron is an early prototype, not a stable language specification. See [the latest published release](https://github.com/LuwnFM/Niron/releases/latest) for the current downloadable version. Planned features are distinguished from implemented behavior.
+> Niron is an early prototype, not a stable language specification. See [the latest published release](https://github.com/luwn-dev/Niron-Lang/releases/latest) for the current downloadable version. Planned features are distinguished from implemented behavior.
 
 Niron is a general-purpose programming language developed by **LuwnFM**. The Rust compiler checks source code, Cranelift generates native object code, and a linker produces console executables. Niron aims to make code readable for humans and easy to check after changes by humans or automated coding tools. Its behavior-first experiment begins with comparison of named native test observations. Windows 10 x64 is the first target; Linux x64 is also supported and tested. The portable Windows compiler needs no separately installed Rust, Zig, Visual Studio Build Tools or Windows SDK.
 
@@ -59,7 +59,7 @@ fn main
 
 ## Windows x64 installation
 
-Download **[Niron-Windows-x64.zip](https://github.com/LuwnFM/Niron/releases/latest/download/Niron-Windows-x64.zip)** from Releases → Assets. Do not download the automatically generated Source code archives: they have no niron.exe. If needed, use the ZIP inside the latest successful [Compiler checks artifact](https://github.com/LuwnFM/Niron/actions/workflows/ci.yml?query=branch%3Amain).
+Download **[Niron-Windows-x64.zip](https://github.com/luwn-dev/Niron-Lang/releases/latest/download/Niron-Windows-x64.zip)** from Releases → Assets. Do not download the automatically generated Source code archives: they have no niron.exe. If needed, use the ZIP inside the latest successful [Compiler checks artifact](https://github.com/luwn-dev/Niron-Lang/actions/workflows/ci.yml?query=branch%3Amain).
 
 ```text
 Niron-Windows-x64/
@@ -653,4 +653,4 @@ English is the primary public documentation language. Russian remains supported.
 
 ## Release validation
 
-Windows and Linux CI checks native execution, compiler diagnostics, resource cleanup and interoperability. Windows package self-checks are separate from Rust integration tests. See [the latest release](https://github.com/LuwnFM/Niron/releases/latest) and the release notes linked at the top for version-specific verification; historical results are recorded in the release notes. The computational-universality argument concerns idealized semantics, not infinite physical memory.
+Windows and Linux CI checks native execution, compiler diagnostics, resource cleanup and interoperability. Windows package self-checks are separate from Rust integration tests. See [the latest release](https://github.com/luwn-dev/Niron-Lang/releases/latest) and the release notes linked at the top for version-specific verification; historical results are recorded in the release notes. The computational-universality argument concerns idealized semantics, not infinite physical memory.
